@@ -22,6 +22,7 @@ void selectLUT(uint8_t lut);
 #include "uc_variant_043.h"
 #include "unissd.h"
 #include "dualssd.h"
+#include "dualucbwry.h"
 #include "uc_variant_029.h"
 #include "uc8159.h"
 #include "uc8159_var.h"

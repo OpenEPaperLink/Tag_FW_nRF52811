@@ -8,6 +8,15 @@
 #include "../include/eeprom.h"
 #include "settings.h"
 
+// 5.8" BWRY strip with two controllers. The factory UICR of this tag is not known: 0x7E and controller type 0x1B are
+// placeholders for a UICR written by hand. 0x94 is the AP's tag type "M3 5.85\" BWRY".
+#ifndef STYPE_SIZE_058_BWRY
+#define STYPE_SIZE_058_BWRY 0x7E
+#endif
+#ifndef SOLUM_M3_BWRY_58
+#define SOLUM_M3_BWRY_58 0x94
+#endif
+
 bool isValidNRF52811Pin(uint8_t pin) {
     switch (pin) {
         case 0: case 1:
@@ -184,6 +193,9 @@ void identifyTagInfo() {
                 epd = new epdvarbwry;
             }
             break;
+        case 0x1B:  // placeholder, see STYPE_SIZE_058_BWRY
+            epd = new dualucbwry;
+            break;
         default:
             tag.uicrValid = false;
             break;
@@ -335,6 +347,10 @@ void identifyTagInfo() {
         case STYPE_SIZE_058:
             tag.macSuffix = 0xE3D0;
             tag.OEPLtype = SOLUM_M3_BWR_58;
+            break;
+        case STYPE_SIZE_058_BWRY:
+            tag.macSuffix = 0xE5D0;
+            tag.OEPLtype = SOLUM_M3_BWRY_58;
             break;
         case STYPE_SIZE_058_FREEZER:
             tag.macSuffix = 0x84D0;
