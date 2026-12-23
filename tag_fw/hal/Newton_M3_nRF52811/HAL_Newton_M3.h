@@ -3,6 +3,7 @@
 #include "eeprom_spi.h"
 #include "pinwake.h"
 #include "led.h"
+#include "nfc.h"
 
 #define RADIO_FIRST_CHANNEL (11)  // 2.4-GHz channels start at 11
 

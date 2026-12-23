@@ -229,13 +229,10 @@ static void configEEPROM(const bool setup) {
 static void configI2C(const bool setup) {
     if (setup == i2cActive)
         return;
-    if (setup) {
-        pinMode(NFC_I2C_SCL, OUTPUT);
-        pinMode(NFC_I2C_SDA, OUTPUT);
-    } else {
-        pinMode(NFC_I2C_SDA, INPUT);
-        pinMode(NFC_I2C_SCL, INPUT);
-    }
+    // our own access to the NFC chip must not count as a phone waking up the tag
+    if (setup) pinWakeDetach(NFC_IRQ);
+    nfcBusEnable(setup);
+    if (!setup) pinWakeAttach(NFC_IRQ, nfcwake, true);
     i2cActive = setup;
 }
 
