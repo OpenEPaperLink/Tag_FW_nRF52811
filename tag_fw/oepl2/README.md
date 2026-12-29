@@ -6,10 +6,12 @@ Tag firmware for the OEPL2 protocol. It uses the display drivers, fonts and tag 
 ## Build
 
     export PATH=$PATH:<gcc-arm-none-eabi>/bin
-    make -C tag_fw/oepl2 -j8 V=0201 B=build201     # fw.bin, linked at 0x4000
+    make -C tag_fw/oepl2 -j8 V=0225 B=build0225    # fw.bin, linked at 0x4000
     make -C tag_bootloader                         # boot.bin, at 0x0000, at most 16 KB
 
-`V` is the version (4 hex digits). The coordinator refuses the version a tag already has, unless forced.
+Clone with `--recurse-submodules`: without `common` and `shared` it does not build.
+`V` is the version (4 hex digits; the default is the last published one). Use a new `B` for every version or option: files
+that did not change are not built again. The coordinator refuses the version a tag already has, unless forced.
 Test options, in `D="..."`:
 
 | option | |
@@ -25,7 +27,7 @@ Test options, in `D="..."`:
 
 ## First installation
 
-Write `boot.bin`, padded with FF to 16 KB, followed by `fw.bin`, at address 0. Later updates go by radio.
+Write `boot.bin`, padded with FF to 16 KB, followed by `fw.bin`, at address 0: see [Installing](../../docs/installing.md). Later updates go by radio.
 A tag with OEPL1 firmware can also be moved by radio, from the coordinator ("Migrate to OEPL2"): done once, from 0028.
 The bootloader copies an update from SPI flash, skips pages that are already right, verifies what it wrote, and
 clears the "update pending" mark only when everything is right.
@@ -46,6 +48,14 @@ erase per about 475 of them. The tag sends only after a new epoch was stored and
 and stays silent. When a record turns out damaged it skips more epochs (16 or 512) than can have been lost. If the epochs
 are used up (65535), or the record is gone, it forgets its key and has to be paired again.
 
+The storage code has a test that runs on a PC, with power cuts and damaged bytes: `tools/storetest/run.sh`.
+
+## Screens without an image
+
+After pairing, the first check-in comes before the 20 s refresh, so the coordinator knows at once. The "paired" screen is due
+after every start without an image, and drawn after the first answered check-in. So no used pairing code or "sleeping" text stays
+on a tag that is online. An image that arrives first replaces it.
+
 ## LED
 
 `led2.cpp` plays the pattern of command 12: up to 7 flashes of 1 to 15 ms, each with a colour and a pause up to 31.75 s.
@@ -63,4 +73,6 @@ About 50 mAh per year at a check-in every 30 s, without new images. What everyth
   on the 4.3" one.
   The code for the NXP NTAG I2C has not run on an M3 tag with that chip.
 - Power was measured on the 2.2" tag only. The long "no AP" timers have not been run at full length.
+- LED: stopping a pattern by button, or by a low battery, was not tested (a phone and the end of its time were).
+- Waking from power-save, and REBOOT or SET_MAC as the first command after pairing, were not tested.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.

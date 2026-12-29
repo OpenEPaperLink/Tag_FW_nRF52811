@@ -1,44 +1,86 @@
-# nRF52811 Firmware for OEPL #
-This is the firmware for nRF52811-based tags such as the M3 series tags
+# Tag_FW_nRF52811: OEPL2 firmware for Solum M3 tags
 
+Firmware for e-paper price tags with the Nordic **nRF52811**, the Solum **Newton M3** series, for
+[OEPL2](https://github.com/OpenEPaperLink/OEPL2_Protocol): a secure e-paper network where every tag has its own key and
+every message is authenticated.
 
-# Changelog #
+> **Looking for the OpenEPaperLink (OEPL1) firmware?** The last version (002D) is at the tag
+> [`oepl1-final`](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/tree/oepl1-final), with its binaries. An OEPL2 tag does
+> not talk to an OEPL1 access point, or the other way round.
 
-## 0029 - Slideshows
-- Fixed the slideshow mode
+## What it does
 
-## 0027 - Compression
-- Adds zlib compression for images, especially useful on larger tags
-- Fixes a bug where are sprites/objects outside of the EPD viewport would result in an overflow
-- After a button press, a second check-in is scheduled after 10 seconds, or after the 'button' preloaded image is drawn
-- The tag will no longer go back to the previous image after a button press
-- Fixes a bug that would invalidate an interrupted transfer
-- Improved compatibility with S2/TagAP-based tags
-- Added support for 5.85", 5.85"-lowtemp, 2.6" and 2.7" - Thanks VstudioLAB!
-- Changes to the EPD drivers to allow for linear reading of compressed image datastreams (update your AP if your image is upside down!)
- 
-## 0026 - Universal FW
-- Incorporates Jonas' changes for LED control
-- Fixed 4.3" shutdown routine
-- All M3 tags should now be able to use the same binary file
-- Tag type, EPD type is determined in the 'customer' UICR data as set in factory
+- **Pairing** with a code or QR code on the tag's own screen. After that the tag has its own key.
+- **Images**, encrypted if you like, compressed or raw, at about 15 KB/s. An image that is still in the tag's flash is shown
+  again without a transfer.
+- **Several access points:** the tag picks the best one and moves on when it goes quiet.
+- **Updates over the air.** The bootloader checks what it copied, and carries on after a power cut.
+- **NFC:** put a link or text in the tag for phones to read. During pairing it holds the pairing code.
+- **LED patterns:** up to 7 coloured flashes with pauses; the tag sleeps in between. A press or a phone stops it.
+- **Buttons:** the coordinator hears which one was pressed.
+- **Long battery life:** about 50 mAh a year at a check-in every 30 s, measured on a 2.2" tag, without new images.
+  [What everything costs](tag_fw/oepl2/POWER.md).
 
-HOWEVER:
-We haven't checked all types! I have been trying to determine how the tag finds out what kind of controller the EPD uses, and I may have gotten it all wrong! I -highly- suggest only updating tags one-at-a-time, and only if you want to try the new features.
+## Which tags
 
-If you want to help, dump the UICR from a tag, and let me know what type of tag is is/controller it uses.
+There is one firmware file for all M3 tags: it reads the tag's type and display from the factory data (UICR).
 
-## 0025 - LED control ##
--this firmware finally allows proper led control. This requires an AP update
+| tag | |
+|---|---|
+| 4.3" black/white/red (522x152) | tested |
+| 2.2" black/white/red (296x160) | tested |
+| other M3 sizes the OEPL1 firmware knows (1.3" to 11.6") | the drivers are the same, but **OEPL2 was never tried on them** |
 
-## 0024 - Feature parity ##
-This version more or less brings the M3 tags to the feature level of the M2 tags!
-- Slideshows are now working
-- Preloaded images for buttons / splashscreens are implemented
-- 'Battery' and 'No-RF' overlay are now correctly placed on the screen
-- UC-based 2.9" tags are now supported
-- Settings now working
-- Code cleanup
-- FW-version is now shown in the webinterface (shown as "fw: 36")
+Try an untested type on one tag first, and please [tell us](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/issues) how it went.
 
-Errata: FW still uses GPIOTE for buttons/NFC events. GPIOTE consumes quite a bit more power than should be needed. Turning it off certainly helps, and optimizes power consumption by about 50%, but buttons won't work. GPIOTE is turned off for the 4.3" tags, as they don't have any buttons
+## Getting it on a tag
+
+You need an OEPL2 [coordinator](https://github.com/OpenEPaperLink/OEPL2_Coordinator) and
+[access point](https://github.com/OpenEPaperLink/OEPL2_AP_Firmware).
+
+- **By radio**, for a tag with OEPL1 firmware: [Moving tags from OEPL1](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/oepl1-migration.md).
+- **By wire:** [Installing](docs/installing.md). Make a dump first: the UICR holds what the tag is, and can't be made again.
+
+Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/getting-started.md).
+
+| file in [binaries/](binaries/) | for |
+|---|---|
+| `oepl2-nrf52811-M3_UNIVERSAL-0224.bin` | updates by radio, uploaded in the coordinator |
+| `oepl2-nrf52811-M3_UNIVERSAL-0224-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
+
+## Building
+
+    git clone --recurse-submodules https://github.com/OpenEPaperLink/Tag_FW_nRF52811
+    cd Tag_FW_nRF52811
+    make -C tag_fw/oepl2 -j8        # build/fw.bin
+    make -C tag_bootloader -j8      # build/boot.bin
+
+It needs `make` and `arm-none-eabi-gcc` on the path (built with 14.2). PlatformIO is not needed. Versions, test options and
+how it works inside: [tag_fw/oepl2](tag_fw/oepl2/README.md).
+
+## The repository
+
+| path | what |
+|---|---|
+| [tag_fw/oepl2/](tag_fw/oepl2/) | the OEPL2 firmware |
+| [tag_bootloader/](tag_bootloader/) | the bootloader |
+| `tag_fw/src`, `tag_fw/hal` | display drivers and tag types, used by OEPL2; and the rest of the OEPL1 firmware |
+| `tag_fw/core` | the Arduino core for the nRF5 |
+| `common`, `shared` | libraries shared with other tags (submodules) |
+| [docs/installing.md](docs/installing.md) | flashing with a programmer |
+| [tools/](tools/) | `nrfflash.py` (dump, flash, serial log), and a test of the storage code that runs on a PC |
+| `Newton_M3_Universal-*.bin`, `OEPL-Flasher.py` | from OEPL1 |
+
+What changed: [CHANGELOG.md](CHANGELOG.md).
+
+## Known limits
+
+- Every refresh is a full one: no fast or partial refresh modes yet.
+- NFC was tested on tags with the 3ALogics TNB132M chip. The code for the NXP NTAG has not run on an M3 tag.
+- The power figures come from one 2.2" tag; other sizes report the same ones.
+
+## Who made this
+
+OEPL2 and its firmware were designed and built by **Jelmer Bruijn ([jjwbruijn](https://github.com/jjwbruijn))** and **Claude**
+(Anthropic). It builds on the OEPL1 firmware in this repository, by Jelmer Bruijn, Nic Limper, atc1441, Vstudio LAB,
+krikkirk and TheGreyDiamond, and on the libraries of [OpenEPaperLink](https://github.com/OpenEPaperLink).
