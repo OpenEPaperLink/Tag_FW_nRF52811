@@ -40,6 +40,7 @@ struct State {
     uint8_t supply;            // SUPPLY_*
     int8_t temp;
     bool lowBatt, noSignal;    // icons on the screen
+    bool showPaired;           // due after the next answered check-in: the screen may still have the pairing code, "sleeping", ...
     uint8_t epdFault, epdFails;
     bool epdOff;
     uint8_t week;              // power-save refresh count: moves the text

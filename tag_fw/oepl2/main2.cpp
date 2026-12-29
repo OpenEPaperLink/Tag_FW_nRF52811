@@ -242,6 +242,7 @@ static uint32_t pairStep(void) {
         printf("join: PAIRED, channel %d, interval %d s\n", keyRec.channel, keyRec.interval);
         startRun();
         S.flags |= CI_PAIRED;
+        S.showPaired = true;  // after the first check-in: a refresh takes long, and the user is waiting at the coordinator
         S.pend = P_ALL;
         boardBlink(17);  // green
         nfcPairText(false);
@@ -298,7 +299,15 @@ static bool scan(void) {
 
 // ---- check-in ---------------------------------------------------------------------------------------------------
 static void redraw(void) {
-    if (imageRec.id) uiDrawImage();
+    if (!imageRec.id) return;
+    uiDrawImage();
+    S.showPaired = false;
+}
+
+static void showPaired(void) {
+    if (!S.showPaired) return;
+    S.showPaired = false;
+    uiShowPaired();
 }
 
 static void lostAp(void) {
@@ -554,15 +563,15 @@ static uint32_t runStep(void) {
         }
         S.noAp = 0;
     }
-    if (S.flags & CI_PAIRED && !imageRec.id) uiShowPaired();
     if (S.identPending && identSend()) S.identPending = false;
     if (checkin()) {
         S.misses = 0;
         if (S.noSignal) {
             S.noSignal = false;
-            if (imageRec.id) redraw();
-            else uiShowPaired();
+            S.showPaired = !imageRec.id;
+            redraw();
         }
+        if (S.interval) showPaired();  // 0: there is something to report first
         if (S.otaPending == 2) otaApply(S.otaSize);  // returns only when it fails
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
         if (!S.interval) return 0;
@@ -646,6 +655,7 @@ static void start(void) {
     S.unpairedSince = up();
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
+        S.showPaired = !imageRec.id;
         printf("paired, channel %d\n", S.channel);
         return;
     }
