@@ -12,7 +12,7 @@ HAL := $(FW)/hal/Newton_M3_nRF52811
 COMMON := $(FW)/../common
 
 SRC := $(wildcard *.cpp) $(wildcard *.c) \
- $(addprefix $(HAL)/,HAL_Newton_M3.cpp epd_spi.cpp led.cpp pinwake.cpp tagtype_db.cpp) \
+ $(addprefix $(HAL)/,HAL_Newton_M3.cpp epd_spi.cpp pinwake.cpp tagtype_db.cpp) \
  $(wildcard $(FW)/src/epd_driver/*.cpp) $(FW)/src/drawing.cpp $(FW)/src/compression.cpp \
  $(COMMON)/QRCode/src/qrcode.c $(COMMON)/uzlib/src/tinflate.c $(COMMON)/uzlib/src/tinfzlib.c $(COMMON)/uzlib/src/adler32.c $(COMMON)/uzlib/src/crc32.c \
  $(filter-out $(NRF)/WInterrupts.c,$(wildcard $(NRF)/*.c)) $(filter-out $(NRF)/WMath.cpp,$(wildcard $(NRF)/*.cpp)) $(VAR)/variant.cpp \

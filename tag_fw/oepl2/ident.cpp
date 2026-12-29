@@ -70,6 +70,14 @@ static void build(void) {
         wr16(b, boardButtons());
         tlv(0x10, 2, b);
     }
+    if (tag.hasLED) {
+        // red, green and blue; then what a flash costs (POWER.md): a wake-up in 10 nC, and in 50 uA the current of the chip
+        // while it is lit and that of the three LEDs at their brightest
+        static const uint8_t led[8] = {7, LED_MAX_ON, LED_FLASHES, 13, 9, 82, 46, 34};
+        tlv(0x11, 8, led);
+    }
+    static const uint8_t power[3] = {16, 1240 & 0xFF, 1240 >> 8};  // sleep in 0.1 uA, a check-in in 0.1 uC (POWER.md)
+    tlv(0x12, 3, power);
     if (S.nfcAddr) {
         b[0] = S.nfcAddr;
         b[1] = 2;  // bit-banged

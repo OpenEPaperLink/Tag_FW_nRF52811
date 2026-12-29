@@ -72,6 +72,8 @@ uint8_t boardWoken(void) {
     return w;
 }
 
+bool boardStirred(void) { return mWoken; }
+
 bool boardSleep(uint32_t ms) {
     sfOff();
     Serial.flush();
@@ -79,6 +81,9 @@ bool boardSleep(uint32_t ms) {
     if (!mWoken) sleepForMs(ms);
     wdt30s();
     sfOn();
+#ifdef LED_TRACE
+    ledTrace(ms);
+#endif
     return !mWoken;
 }
 

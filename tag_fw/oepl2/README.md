@@ -18,6 +18,7 @@ Test options, in `D="..."`:
 | `-DFAST_TIMERS` | shortens the long timers |
 | `-DXFER_TRACE` | prints one line per block request after a transfer |
 | `-DDEAF_TEST` | loses the AP once in the middle of a transfer, to test resuming |
+| `-DLED_TRACE` | prints after each sleep when the LED flashed |
 | `-DCHANNELS=20,20,20,20` | scans only these channels |
 
 ## First installation
@@ -35,11 +36,21 @@ clears the "update pending" mark only when everything is right.
   still in flash, need no transfer.
 - A transfer that lost the AP continues at the first missing block. This is kept in RAM: after a reset it starts over.
 
+## LED
+
+`led2.cpp` plays the pattern of command 12: up to 7 flashes of 1 to 15 ms, each with a colour and a pause up to 31.75 s.
+The CPU sleeps during the pauses and during the flashes (the PWM makes the colour): measured, it is awake for about
+0.06 ms per flash. No flashes during a transfer or a refresh. The pattern is in RAM only; low battery ends it.
+
+## Power
+
+About 50 mAh per year at a check-in every 30 s, without new images. What everything costs is in [POWER.md](POWER.md).
+
 ## Not done, or not tested
 
 - Tested on two tags: Newton M3 4.3" BWR (522x152, type 2F) and 2.2" BWR (296x160, type 31). No other types.
 - NFC: both tags have a 3ALogics TNB132M (type 3, up to 816 bytes). Writing content works; waking by phone was tested
   on the 4.3" one.
   The code for the NXP NTAG I2C has not run on an M3 tag with that chip.
-- Sleep current has not been measured. The long "no AP" timers have not been run at full length.
+- Power was measured on the 2.2" tag only. The long "no AP" timers have not been run at full length.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.

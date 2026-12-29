@@ -46,8 +46,10 @@ struct State {
     uint8_t nfcAddr;
     uint8_t nfcStatus;         // of the last write, 0xFF: nothing to report
     uint16_t nfcLen;
+    uint8_t led;               // LED_*, as last changed
 };
 extern struct State S;
+enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
 
@@ -103,8 +105,15 @@ bool uiDrawImage(void);
 
 void macText(char *out, const uint8_t *mac, bool colons);
 uint32_t up(void);  // seconds since boot
+uint64_t upMs(void);
 enum { SUPPLY_OK, SUPPLY_NO_UPDATES, SUPPLY_EMPTY };
 enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };
+enum { LED_OFF, LED_ON, LED_USER, LED_SAVING };  // time is up or told so, running, ended by a button or phone, no power for it
+#define LED_FLASHES 7
+#define LED_MAX_ON 15  // ms
+void ledCommand(const uint8_t *args, uint32_t n);
+void ledStop(uint8_t state);
+void ledUser(void);
 void nfcDetect(void);
 uint8_t nfcReadId(uint8_t *block0);  // NTAG only: serial number, lock bytes, capability container. Returns the length
 uint8_t nfcWrite(const uint8_t *buf, uint32_t flash, uint32_t len);

@@ -6,6 +6,8 @@ uint16_t boardButtons(void);  // the buttons this tag has: bit 0 is button 1
 uint8_t boardButton(void);    // the last button that made boardWoken() return WAKE_GPIO
 void boardPorts(void);         // LEDs, buttons, NFC: pins and wake sources
 uint8_t boardWoken(void);      // WAKE_GPIO or WAKE_NFC when a button or a phone asked for attention, else WAKE_TIMER; clears it
+bool boardStirred(void);       // boardWoken() has something to tell
+void ledTrace(uint32_t ms);    // LED_TRACE: what the LED did in this sleep
 bool boardSleep(uint32_t ms);  // false: woken early
 void boardRandom(uint8_t *out, uint32_t n);
 void boardBlink(uint8_t pin);

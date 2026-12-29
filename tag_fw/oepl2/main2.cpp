@@ -47,7 +47,6 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define NOSIG_S 1800UL
 #endif
 
-enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15 };
 enum { CI_BOOT = 1, CI_PAIRED = 2, CI_XFER_FAIL = 4, CI_LOW_BATT = 8, CI_OTA_APPLY = 16, CI_OTA_REJECT = 32, CI_EPD_FAULT = 64, CI_EPD_OFF = 128 };
 
 static void reboot(void) {
@@ -60,14 +59,16 @@ static void reboot(void) {
 
 // ---- time and sleep ---------------------------------------------------------------------------------------------
 #define MILLIS_WRAP 131072000UL  // the core counts 32 bits of 32768 Hz: 36 hours
-uint32_t up(void) {              // to be called at least once in that time: sleepFor() does
+uint64_t upMs(void) {            // to be called at least once in that time: sleepFor() does
     static uint32_t last;
     static uint64_t total;
     uint32_t now = millis();
     total += now >= last ? now - last : now + MILLIS_WRAP - last;
     last = now;
-    return total / 1000;
+    return total;
 }
+
+uint32_t up(void) { return upMs() / 1000; }
 
 static bool due(uint32_t at) { return (int32_t)(up() - at) >= 0; }
 
@@ -77,6 +78,7 @@ static void woken(uint8_t by) {
     if (S.button) printf("woken by button %d\n", S.button);
     else printf("woken by a phone\n");
     S.pend |= P_WAKE;
+    ledUser();
     S.noAp = S.cycles = 0;
     if (S.powerSave) {  // gets the tag out of the long-term sleep
         S.powerSave = false;
@@ -172,6 +174,7 @@ static void nfcPairText(bool withCode) {  // hold a phone against the tag to get
 
 static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
+    ledStop(LED_SAVING);
     S.powerSave = true;
     S.epdOff = !tag.uicrValid;  // one try every week, even after earlier trouble
     imageForget();
@@ -380,6 +383,7 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         t[2] = S.button;
         p = tlv(p, 0x05, S.wake == WAKE_GPIO ? 3 : 2, t);
     }
+    if (S.pend & P_LED) p = tlv(p, 0x0A, 1, &S.led);
     if (S.renderDone != 0xFFFFFFFF) p = tlv(p, 0x06, 4, &S.renderDone);
     if (S.nfcStatus != 0xFF) {
         t[0] = S.nfcStatus;
@@ -473,6 +477,9 @@ static void command(const struct Frame *f) {
             break;
         case 11:  // MEASURE: the check-in after this one has the values
             S.battAt = up();
+            break;
+        case 12:  // LED(time, flashes)
+            ledCommand(a, n - 11);
             break;
     }
     S.ackSeq = seq;
@@ -586,11 +593,13 @@ static void checkSupply(void) {
     S.pend |= P_BATT;
     if (S.supply == SUPPLY_EMPTY) {
         printf("supply: empty, switching off\n");
+        ledStop(LED_SAVING);
         if (S.paired && S.haveAp) checkin();  // the last one, tells why it goes quiet
         waitForBattery();
     }
     if (S.lowBatt ? S.battery >= BATT_LOW_MV + BATT_LOW_HYST : S.battery < BATT_LOW_MV) {
         S.lowBatt = !S.lowBatt;
+        if (S.lowBatt) ledStop(LED_SAVING);
         if (S.paired && !S.powerSave) redraw();
     }
 }
