@@ -1,0 +1,42 @@
+# OEPL2 firmware for nRF52811 tags (Solum Newton M3)
+
+Tag firmware for the OEPL2 protocol. It uses the display drivers, fonts and tag type table of the OEPL1 firmware in
+`../`; the radio, protocol, storage and user interface code is new.
+
+## Build
+
+    export PATH=$PATH:<gcc-arm-none-eabi>/bin
+    make -C tag_fw/oepl2 -j8 V=0201 B=build201     # fw.bin, linked at 0x4000
+    make -C tag_bootloader                         # boot.bin, at 0x0000, at most 16 KB
+
+`V` is the version (4 hex digits). The coordinator refuses the version a tag already has, unless forced.
+Test options, in `D="..."`:
+
+| option | |
+|---|---|
+| `-DSELF_TEST` | tests crypto, key derivation and the SPI flash on the tag, instead of running normally |
+| `-DFAST_TIMERS` | shortens the long timers |
+| `-DXFER_TRACE` | prints one line per block request after a transfer |
+| `-DDEAF_TEST` | loses the AP once in the middle of a transfer, to test resuming |
+| `-DCHANNELS=20,20,20,20` | scans only these channels |
+
+## First installation
+
+Write `boot.bin`, padded with FF to 16 KB, followed by `fw.bin`, at address 0. Later updates go by radio.
+The bootloader copies an update from SPI flash, skips pages that are already right, verifies what it wrote, and
+clears the "update pending" mark only when everything is right.
+
+## Transfers and flash wear
+
+- 4 KB blocks, parts of 88 bytes (84 encrypted), sent back to back. The flash is erased and programmed while the next
+  block arrives. 2 KB blocks were 15 to 20 % slower.
+- Images rotate over all free SPI flash and stay compressed. Clean sectors are not erased. REDRAW, and an image that is
+  still in flash, need no transfer.
+- A transfer that lost the AP continues at the first missing block. This is kept in RAM: after a reset it starts over.
+
+## Not done, or not tested
+
+- Only tested on one tag: Newton M3 4.3" BWR (522x152, type 2F).
+- NFC content: the chip on this tag is not an NTAG I2C and has not been identified. Waking by NFC is untested.
+- Sleep current has not been measured. The long "no AP" timers have not been run at full length.
+- Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.

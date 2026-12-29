@@ -6,15 +6,13 @@ uint8_t eepromByte(uint8_t data) {
     uint8_t temp = 0;
     for (uint8_t i = 0; i < 8; i++) {
         if (data & 0x80)
-            digitalWrite(FLASH_MOSI, HIGH);
+            NRF_P0->OUTSET = 1UL << FLASH_MOSI;
         else
-            digitalWrite(FLASH_MOSI, LOW);
-        data = (data << 1);
-        digitalWrite(FLASH_CLK, HIGH);
-        temp = (temp << 1);
-        if (digitalRead(FLASH_MISO))
-            temp |= 1;
-        digitalWrite(FLASH_CLK, LOW);
+            NRF_P0->OUTCLR = 1UL << FLASH_MOSI;
+        data <<= 1;
+        NRF_P0->OUTSET = 1UL << FLASH_CLK;
+        temp = temp << 1 | (NRF_P0->IN >> FLASH_MISO & 1);
+        NRF_P0->OUTCLR = 1UL << FLASH_CLK;
     }
     return temp;
 }
@@ -112,6 +110,7 @@ boolean eepromInit(void) {
     uint8_t i, nParamHdrs;
 
     eepromPrvWakeFromPowerdown();
+    delay(1);
 
     // process SFDP
 

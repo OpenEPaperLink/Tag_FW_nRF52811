@@ -1,0 +1,104 @@
+// The identify packet: what this tag is and can do (PROTOCOL.md "Identify")
+#include <Arduino.h>
+
+#include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "app.h"
+#include "net.h"
+#include "radio.h"
+#include "spiflash.h"
+
+#define PART 80
+static uint8_t mBlob[200];
+static uint8_t mLen;
+
+static void tlv(uint8_t type, uint8_t len, const void *v) {
+    if (mLen + 2 + len > (int)sizeof(mBlob)) return;
+    mBlob[mLen++] = type;
+    mBlob[mLen++] = len;
+    memcpy(mBlob + mLen, v, len);
+    mLen += len;
+}
+
+// Quarter turns from the picture to the display's memory: "rotatebuffer" in OpenEPaperLink's resources/tagtypes.
+// Checked on a display: 2F
+static uint8_t quarterTurns(uint8_t type) {
+    switch (type) {
+        case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2F: case 0x31: case 0x32: case 0x33: case 0x40:
+        case 0x45: case 0x46: case 0x47: case 0x4B: case 0x4E: case 0x4F:
+            return 3;
+        case 0x2D: case 0x2E: case 0x37: case 0x38:
+            return 2;
+        case 0x44: case 0x48:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+static void build(void) {
+    static const char ota[] = "oepl2-nrf52811-" BUILD_NAME, name[] = BUILD_NAME;
+    uint8_t b[24];
+    bool two = imagePlanes() == 2;
+    mLen = 0;
+    tlv(0x01, 1, &tag.OEPLtype);
+    wr16(b, FW_VERSION2);
+    tlv(0x02, 2, b);
+    uint8_t turns = quarterTurns(tag.OEPLtype);
+    wr16(b, turns & 1 ? epd->effectiveYRes : epd->effectiveXRes);  // the picture; the lines in memory are effectiveXRes long
+    wr16(b + 2, turns & 1 ? epd->effectiveXRes : epd->effectiveYRes);
+    tlv(0x03, 4, b);
+    uint8_t layout[4] = {turns, 0, imagePlanes(), 1};  // quarter turns, MSB first, planes, 1 = ink
+    tlv(0x04, 4, layout);
+    static const uint8_t rgb[] = {0, 255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 255, 0};  // white, black, red, yellow
+    memcpy(b, rgb, sizeof(rgb));
+    b[0] = uiColors();
+    if (tag.OEPLtype == 0x3C) b[8] = 255;  // the 4.2" with yellow instead of red
+    tlv(0x05, 1 + 3 * b[0], b);
+    uint8_t formats[3] = {(uint8_t)(two ? 0x0A : 0x09), 0, ZLIB_WBITS};  // raw, zlib
+    tlv(0x06, 3, formats);
+    uint8_t transfer[5] = {12, 88, 64, 0, RX_BUFS};  // max block shift, max part, burst, min gap, receive buffers
+    tlv(0x07, 5, transfer);
+    tlv(0x08, sizeof(ota) - 1, ota);
+    // temperature, battery voltage, REDRAW and MEASURE commands; button; NFC chip and content; LED
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | (tag.buttonCount ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
+    tlv(0x0A, 2, b);
+    tlv(0x0B, sizeof(name) - 1, name);
+    wr32(b, sfSize());
+    tlv(0x0C, 4, b);
+    if (S.nfcAddr) {
+        b[0] = S.nfcAddr;
+        b[1] = 2;  // bit-banged
+        nfcReadId(b + 2);
+        tlv(0x0D, 18, b);
+    }
+}
+
+bool identSend(void) {
+    struct Frame f;
+    uint8_t body[2 + PART], have = 0, all, total;
+    build();
+    total = (mLen + PART - 1) / PART;
+    all = (1 << total) - 1;
+    netRadioOn(S.channel);
+    for (int round = 0; round < 3 && have != all; round++) {
+        uint32_t ctr = 0, t;
+        for (int i = 0; i < total; i++) {
+            uint8_t n = i == total - 1 ? mLen - i * PART : PART;
+            if ((have & (1 << i)) && i != total - 1) continue;  // the last part always goes: it asks for the answer
+            body[0] = i;
+            body[1] = total;
+            memcpy(body + 2, mBlob + i * PART, n);
+            ctr = netSeal(MSG_ASSOC, S.ap, S.ka, KEYID_TAG, body, 2 + n, 0);
+            netSendSealed();
+        }
+        t = millis();
+        while (netReceive(&f, t, 40)) {
+            if (f.type != MSG_ASSOC_ACK || !netOpen(&f, S.ka, KEYID_TAG) || f.len < 5 || rd32(f.body) != ctr) continue;
+            have = f.body[4];
+            break;
+        }
+    }
+    netRadioOff();
+    printf("ident: %d bytes, %s\n", mLen, have == all ? "acknowledged" : "NOT acknowledged");
+    return have == all;
+}

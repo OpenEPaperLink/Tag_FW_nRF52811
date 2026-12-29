@@ -1,0 +1,24 @@
+#pragma once
+// Small records in the SPI flash that survive a power loss at any moment: appended to one 4 KB sector, moved to the other when it is full.
+#include <stdbool.h>
+#include <stdint.h>
+enum { KV_KEY = 1, KV_CODE = 2, KV_SETTINGS = 3, KV_EPOCH = 4, KV_IMAGE = 5, KV_SLOT0 = 8, KV_TYPES = 16 };
+#define KV_MAX 64
+void kvInit(void);
+int kvGet(uint8_t type, void *buf, uint32_t len);         // length stored, 0 when there is none
+bool kvPut(uint8_t type, const void *buf, uint32_t len);  // len 0 deletes. Writes nothing when nothing changes
+
+#define CODE_LEN 16  // 15 random letters and a check letter
+struct KeyRec {
+    uint8_t key[16];  // Kt
+    uint8_t coord[8];
+    uint8_t channel;
+    uint8_t rsv;
+    uint16_t interval;
+};
+struct SetRec {
+    uint8_t mac[8];   // air order; all 00 or FF: not set
+    uint8_t flags;
+    uint8_t rsv[7];
+};
+uint16_t storeNextEpoch(void);  // counts up in flash, so message counters never repeat

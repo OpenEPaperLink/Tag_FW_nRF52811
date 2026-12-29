@@ -1,0 +1,315 @@
+// The tag's own screens, in the style of the OEPL1 firmware (same fonts, pictures and places), and drawing of received images
+#include <Arduino.h>
+
+#include "../../shared/oepl-definitions.h"
+#include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "../include/bitmaps.h"
+#include "../include/drawing.h"
+#include "../include/font.h"
+#include "../include/wdt.h"
+#include "../src/epd_driver/epd_interface.h"
+#include "app.h"
+#include "net.h"
+
+#define F9 &FreeSans9pt7b
+#define F18 &FreeSansBold18pt7b
+#define F24 &FreeSansBold24pt7b
+
+enum { SMALL, NORMAL, WIDE, BIG };  // 1.3-1.6" and 2.2" lite; 2.2-5.85"; 4.3"; from 6"
+struct Look {
+    uint8_t type, kind;
+    const char *name;
+    uint8_t fwRight;             // firmware version up along the right edge, this far down (/2); 0: above the MAC
+    uint16_t qrX;                // pairing QR code: from the right edge, for BIG from the left
+    uint8_t qrY, qrScale;
+    uint16_t codeY, codeH;       // room for the pairing code
+    uint16_t picX, picY;         // the Newton picture
+};
+static const struct Look kLook[] = {
+    {STYPE_SIZE_016, SMALL, "1.6\"", 0, 129, 88, 2, 58, 24, 0, 0},
+    {STYPE_SIZE_16_BWRY, SMALL, "1.6\"", 0, 105, 80, 1, 58, 20, 0, 0},
+    {STYPE_SIZE_013, SMALL, "1.3 Peghook\"", 0, 0, 0, 0, 58, 40, 0, 0},
+    {STYPE_SIZE_022_LITE, SMALL, "2.2\" Lite", 0, 70, 2, 2, 60, 22, 0, 0},
+    {STYPE_SIZE_022, NORMAL, "2.2\"", 0, 120, 38, 3, 64, 50, 0, 0},
+    {STYPE_SIZE_022_BW, NORMAL, "2.2\" BW", 0, 64, 32, 2, 58, 30, 0, 0},
+    {STYPE_SIZE_026, NORMAL, "2.6\"", 0, 120, 42, 3, 66, 72, 0, 0},
+    {STYPE_SIZE_029, NORMAL, "2.9\"", 1, 120, 42, 3, 66, 72, 0, 0},
+    {STYPE_SIZE_029_FREEZER, NORMAL, "2.9\" Freezer", 1, 120, 42, 3, 66, 72, 0, 0},
+    {STYPE_SIZE_029_BW, NORMAL, "2.9\" BW", 1, 120, 42, 3, 66, 72, 0, 0},
+    {STYPE_SIZE_042, NORMAL, "4.2\"", 1, 120, 120, 3, 70, 48, 0, 0},
+    {STYPE_SIZE_058, NORMAL, "5.85\"", 1, 120, 42, 3, 80, 80, 0, 0},
+    {STYPE_SIZE_058_FREEZER, NORMAL, "5.85\" Freezer", 1, 120, 42, 3, 80, 80, 0, 0},
+    {STYPE_SIZE_24_BWRY, NORMAL, "2.4\"", 0, 120, 42, 3, 64, 50, 0, 0},
+    {STYPE_SIZE_30_BWRY, NORMAL, "3.0\"", 0, 120, 42, 3, 64, 50, 0, 0},
+    {STYPE_SIZE_027, NORMAL, "2.7\"", 0, 70, 90, 2, 64, 24, 0, 0},
+    {STYPE_SIZE_043, WIDE, "4.3\"", 1, 120, 32, 3, 94, 32, 0, 0},
+    {STYPE_SIZE_060, BIG, "6.0\"", 155, 40, 120, 7, 350, 40, 293, 61},
+    {STYPE_SIZE_60_BWRY, BIG, "6.0\" BWRY", 155, 40, 120, 7, 350, 40, 293, 61},
+    {STYPE_SIZE_075, BIG, "7.5\"", 155, 100, 160, 7, 385, 40, 420, 81},
+    {STYPE_SIZE_097, BIG, "9.7\"", 155, 260, 160, 7, 372, 40, 220, 420},
+    {STYPE_SIZE_116, BIG, "11.6\"", 155, 260, 160, 7, 372, 40, 220, 420},
+    {STYPE_SIZE_116B, BIG, "11.6\"", 155, 260, 160, 7, 372, 40, 220, 420},
+};
+static const struct Look kOther = {0, SMALL, "", 0, 0, 0, 0, 58, 40, 0, 0};
+
+static const struct Look *look(void) {
+    for (uint32_t i = 0; i < sizeof(kLook) / sizeof(kLook[0]); i++)
+        if (kLook[i].type == tag.solumType) return &kLook[i];
+    return &kOther;
+}
+
+uint8_t uiColors(void) {
+    if (!tag.thirdColor) return 2;
+    switch (tag.solumType) {
+        case STYPE_SIZE_16_BWRY:
+        case STYPE_SIZE_24_BWRY:
+        case STYPE_SIZE_30_BWRY:
+        case STYPE_SIZE_60_BWRY:
+            return 4;
+    }
+    return 3;
+}
+
+static uint8_t red(void) { return tag.thirdColor ? COLOR_RED : COLOR_BLACK; }
+
+class Text : public fontrender {
+   public:
+    Text(const GFXfont *font) : fontrender(font) {}
+    int width(const char *s) {
+        int w = 0;
+        while (*s) w += getCharWidth(*s++);
+        return w;
+    }
+};
+
+static void put(int x, int y, uint8_t color, const GFXfont *font, const char *s) {
+    Text t(font);
+    t.epdPrintf(x, y, color, rotation::ROTATE_0, "%s", s);
+}
+
+void macText(char *out, const uint8_t *mac, bool colons) {
+    static const char hex[] = "0123456789ABCDEF";
+    for (int i = 7; i >= 0; i--) {
+        *out++ = hex[mac[i] >> 4];
+        *out++ = hex[mac[i] & 15];
+        if (colons && i) *out++ = ':';
+    }
+    *out = 0;
+}
+
+static void macLine(void) {
+    char t[32] = "MAC: ";
+    int small = look()->kind == SMALL;
+    macText(t + 5, mSelfMac, true);
+    put(small ? 2 : 10, epd->Yres - (small ? 20 : 25), COLOR_BLACK, F9, small ? t + 5 : t);
+}
+
+static void link(int page) {  // where the project's site tells more
+    char m[20];
+    macText(m, mSelfMac, false);
+    addQR(epd->Xres - 66, 47, 3, 2, "https://openepaperlink.eu/tag/%d/%02X/%s/", page, tag.OEPLtype, m);
+}
+
+// The largest letters that fit in the box, on one line or split in two
+static void code(int x, int y, int w, int h, const char *c) {
+    static const GFXfont *const fonts[3] = {F24, F18, F9};
+    static const uint8_t high[3] = {40, 32, 19};
+    char a[12];
+    memcpy(a, c, 9);  // "abcd-efgh"
+    a[9] = 0;
+    for (int i = look()->kind == BIG ? 0 : 1; i < 3; i++) {
+        Text t(fonts[i]);
+        if (t.width(c) <= w) {
+            put(x, y, red(), fonts[i], c);
+            return;
+        }
+        if (i < 2 && (t.width(a) > w || 2 * high[i] > h)) continue;
+        put(x, y, red(), fonts[i], a);
+        put(x, y + high[i], red(), fonts[i], c + 10);
+        return;
+    }
+}
+
+void addOverlay() {
+    int x = epd->Xres - 28, y = epd->Yres - 26;
+    if (S.noSignal) {
+        drawMask(x, 4, 24, 24, COLOR_BLACK);
+        if (tag.thirdColor) drawMask(x, 4, 24, 24, COLOR_RED);
+        drawRoundedRectangle(x, 4, 24, 24, red());
+        addBufferedImage(x + 4, 8, COLOR_BLACK, rotation::ROTATE_0, ant, DRAW_NORMAL);
+        addBufferedImage(x + 12, 15, red(), rotation::ROTATE_0, cross, DRAW_NORMAL);
+    }
+    if (S.lowBatt) {
+        drawMask(x + 1, y, 22, 22, COLOR_BLACK);
+        if (tag.thirdColor) drawMask(x + 1, y, 22, 22, COLOR_RED);
+        drawRoundedRectangle(x, y, 24, 24, red());
+        addBufferedImage(x + 4, y + 7, COLOR_BLACK, rotation::ROTATE_0, battery, DRAW_NORMAL);
+    }
+}
+
+// ---- the display ------------------------------------------------------------------------------------------------
+static bool begin(void) {
+    if (S.epdOff) return false;
+    wdt30s();
+    startHFCLK();
+    epdConfigGPIO(true);
+    epdSetup();
+    return true;
+}
+
+static void end(void) {
+    epdEnterSleep();
+    epdConfigGPIO(false);
+}
+
+// Refresh with everything on the draw list. A display that keeps failing is left alone until a new image arrives.
+static bool show(void) {
+    uint32_t t = millis(), data, busy;
+    drawNoWait();
+    data = millis() - t;
+    t = millis();
+    epdWaitRdy();
+    busy = millis() - t;
+    end();
+    bool ok = busy > 300 && busy < 170000;  // the driver gives up after 180 s
+    printf("ui: data %lu ms, refresh %lu ms%s\n", data, busy, ok ? "" : " FAILED");
+    S.epdFault = ok ? 0 : busy <= 300 ? 0x01 : 0x02;
+    S.epdFails = ok ? 0 : S.epdFails + 1;
+    if (S.epdFails >= 3) S.epdOff = true;
+    return ok;
+}
+
+// ---- screens ----------------------------------------------------------------------------------------------------
+// The QR code holds MAC and pairing code: "OEPL2:0000021ECA8C743F:ABCD-EFGH-IJKM-NPQR" (upper case makes a smaller code)
+bool uiShowPairing(void) {
+    const struct Look *l = look();
+    char c[20], big[20], m[20], t[40];
+    int n = 0;
+    if (!begin()) return false;
+    for (int i = 0; i < CODE_LEN; i++) {
+        if (i && !(i & 3)) c[n++] = '-';
+        c[n++] = S.code[i];
+    }
+    c[n] = 0;
+    for (int i = 0; i <= n; i++) big[i] = c[i] >= 'a' && c[i] <= 'z' ? c[i] - 32 : c[i];
+    macText(m, mSelfMac, false);
+    bool large = l->kind >= WIDE;
+    int at = l->kind == BIG ? 10 : l->kind == WIDE ? 7 : 2;
+    put(at, at, COLOR_BLACK, large ? F24 : l->kind == NORMAL ? F18 : F9, "OpenEPaperLink");
+    snprintf(t, sizeof(t), "Newton M3 %s", l->name);
+    put(large ? 15 : 10, large ? 60 : 38, red(), large ? F18 : F9, t);
+    int qrX = l->kind == BIG ? l->qrX : epd->Xres - l->qrX, x = l->kind == BIG ? 20 : l->kind == WIDE ? 15 : l->kind == SMALL ? 2 : 10;
+    bool beside = l->kind != BIG && l->qrScale && l->qrY < l->codeY + l->codeH && l->qrY + 29 * l->qrScale > l->codeY;
+    code(x, l->codeY, (beside ? qrX - 6 : epd->Xres) - x, l->codeH, c);
+    if (l->qrScale) addQR(qrX, l->qrY, 3, l->qrScale, "OEPL2:%s:%s", m, big);
+    if (l->picX) addFlashImage(l->picX, l->picY, COLOR_BLACK, rotation::ROTATE_0, newton);
+    Text fr(F9);
+    if (l->fwRight) fr.epdPrintf(epd->Xres - (epd->Xres > 900 ? 37 : 17), l->fwRight > 1 ? l->fwRight * 2 : 0, COLOR_BLACK, rotation::ROTATE_270, "FW: %04X-OEPL2", FW_VERSION2);
+    else fr.epdPrintf(5, epd->Yres - 42, COLOR_BLACK, rotation::ROTATE_0, "FW: %04X-OEPL2", FW_VERSION2);
+    macLine();
+    return show();
+}
+
+static void apLines(int x, int y, int step, bool prefix) {
+    char t[40] = "AP: ";
+    if (!S.haveAp) return;
+    macText(t + 4, S.ap, true);
+    put(x, y, red(), F9, prefix ? t : t + 4);
+    snprintf(t, sizeof(t), "RSSI: %ddBm    LQI: %d", S.rssi ? S.rssi : S.apScore, S.lqi);
+    put(x, y + step, red(), F9, t);
+}
+
+bool uiShowPaired(void) {
+    const struct Look *l = look();
+    char t[48];
+    if (!begin()) return false;
+    snprintf(t, sizeof(t), "Ch %d", S.channel);
+    if (l->kind >= WIDE) {
+        put(7, 7, COLOR_BLACK, F18, "AP Found - Waiting for data");
+        apLines(15, 55, 18, true);
+        put(270, 55, red(), F18, t);
+    } else if (l->kind == NORMAL) {
+        put(7, 7, COLOR_BLACK, F18, "AP Found");
+        apLines(10, 45, 18, false);
+        put(10, 81, red(), F9, t);
+    } else {
+        put(7, 6, COLOR_BLACK, F9, "AP Found");
+        apLines(2, 24, 18, false);
+        put(5, 60, red(), F9, t);
+    }
+    snprintf(t, sizeof(t), "Battery: %d.%02dV Temp: %d'C", S.battery / 1000, S.battery % 1000 / 10, S.temp);
+    put(l->kind == SMALL ? 2 : 10, epd->Yres - 43, COLOR_BLACK, F9, t);
+    macLine();
+    if (l->kind != SMALL) link(1);
+    addOverlay();
+    return show();
+}
+
+bool uiShowNoAp(void) {
+    const struct Look *l = look();
+    bool nfc = tag.hasNFC && !tag.buttonCount;
+    const char *how = nfc ? "can force a retry now by scanning" : "can force a retry now by pressing a button";
+    if (!begin()) return false;
+    if (l->kind == SMALL) {
+        put(7, 7, COLOR_BLACK, F9, "No AP Found");
+        put(2, 25, COLOR_BLACK, F9, "Couldn't find an AP :(");
+    } else {
+        int x = l->kind == WIDE ? 152 : 10, y = l->kind == WIDE ? 49 : l->kind == BIG ? 39 : 59, d = l->kind == BIG ? 19 : 20;
+        put(7, 7, COLOR_BLACK, F18, l->kind == WIDE ? "No AP Found          UwU" : l->kind == BIG ? "No AP Found          U_U" : "No AP Found");
+        link(1);
+        if (l->kind == WIDE) {
+            drawRoundedRectangle(36, 55, 112, 42, red());
+            put(44, 61, COLOR_BLACK, F9, "NFC WAKE");
+            put(41, 77, COLOR_BLACK, F9, "SCAN HERE");
+        }
+        put(x, y, COLOR_BLACK, F9, "Couldn't find an AP :(");
+        put(x, y + d, COLOR_BLACK, F9, "I'll try again in a little while, but you");
+        put(x, y + 2 * d, COLOR_BLACK, F9, how);
+        if (nfc) put(x, y + 3 * d, COLOR_BLACK, F9, "the NFC-wake area with your phone");
+        if (l->kind == BIG) {
+            int px = epd->Xres >= 800 ? 200 : 0, py = epd->Xres >= 800 ? 128 : 96;
+            addFlashImage(px, py, COLOR_BLACK, rotation::ROTATE_0, pandablack);
+            addFlashImage(px + 112, py + 146, red(), rotation::ROTATE_0, pandared);
+        }
+    }
+    addOverlay();
+    return show();
+}
+
+// Long-term sleep: nearly white, with the text at another place every week, so nothing burns in
+bool uiShowSleeping(void) {
+    static const uint8_t px[8] = {0, 70, 100, 30, 85, 15, 55, 45}, py[8] = {0, 60, 15, 100, 85, 45, 30, 75};
+    int i = S.week & 7, w = epd->Xres - 230, h = epd->Yres - 110;
+    if (!begin()) return false;
+    int x = 7 + (w > 0 ? w * px[i] / 100 : 0), y = 7 + (h > 0 ? h * py[i] / 100 : 0);
+    S.noSignal = true;
+    put(x, y, COLOR_BLACK, F18, "Zz");
+    put(x, y + 38, COLOR_BLACK, F9, "Sleeping. To continue:");
+    put(x, y + 57, COLOR_BLACK, F9, tag.hasNFC ? "scan NFC, or reboot" : "press button or reboot");
+    addOverlay();
+    return show();
+}
+
+bool uiShowNoFlash(void) {
+    if (!begin()) return false;
+    put(2, 2, COLOR_BLACK, F9, "EEPROM FAILED!");
+    return show();
+}
+
+bool uiDrawImage(void) {
+    if (!imageRec.id || S.epdOff) return false;
+    if (!imageOpen()) {
+        S.epdFault = 0x80;
+        return false;
+    }
+    if (!begin()) {
+        imageClose();
+        return false;
+    }
+    drawAddImage(IMG_VIRTUAL);
+    addOverlay();
+    bool ok = show(), damaged = imageReadError();
+    imageClose();
+    if (damaged) S.epdFault |= 0x80;
+    return ok && !damaged;
+}
