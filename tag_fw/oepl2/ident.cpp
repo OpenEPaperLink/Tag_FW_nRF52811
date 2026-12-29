@@ -73,8 +73,8 @@ static void build(void) {
     if (S.nfcAddr) {
         b[0] = S.nfcAddr;
         b[1] = 2;  // bit-banged
-        nfcReadId(b + 2);
-        tlv(0x0D, 18, b);
+        uint8_t n = nfcReadId(b + 2);
+        tlv(0x0D, 2 + n, b);
     }
 }
 

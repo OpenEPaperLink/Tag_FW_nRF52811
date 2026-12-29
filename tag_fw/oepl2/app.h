@@ -106,6 +106,6 @@ uint32_t up(void);  // seconds since boot
 enum { SUPPLY_OK, SUPPLY_NO_UPDATES, SUPPLY_EMPTY };
 enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };
 void nfcDetect(void);
-void nfcReadId(uint8_t *block0);  // serial number, lock bytes, capability container
+uint8_t nfcReadId(uint8_t *block0);  // NTAG only: serial number, lock bytes, capability container. Returns the length
 uint8_t nfcWrite(const uint8_t *buf, uint32_t flash, uint32_t len);
 uint8_t nfcWriteText(const char *s);

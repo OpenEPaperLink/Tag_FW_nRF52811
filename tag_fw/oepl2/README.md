@@ -38,6 +38,8 @@ clears the "update pending" mark only when everything is right.
 ## Not done, or not tested
 
 - Tested on two tags: Newton M3 4.3" BWR (522x152, type 2F) and 2.2" BWR (296x160, type 31). No other types.
-- NFC content: the chip on this tag is not an NTAG I2C and has not been identified. Waking by NFC is untested.
+- NFC: both tags have a 3ALogics TNB132M (type 3, up to 816 bytes). Writing content works; waking by phone was tested
+  on the 4.3" one.
+  The code for the NXP NTAG I2C has not run on an M3 tag with that chip.
 - Sleep current has not been measured. The long "no AP" timers have not been run at full length.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.
