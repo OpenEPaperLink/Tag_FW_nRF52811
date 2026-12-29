@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "app.h"
 #include "crypto.h"
 #include "radio.h"
 #include "store.h"
@@ -44,9 +45,17 @@ static uint8_t header(const uint8_t *dst) {
     return p + 8 - mTx;
 }
 
+#ifndef EPOCH_LEN
+#define EPOCH_LEN 0x10000  // messages (a power of 2)
+#endif
 static uint32_t nextCtr(void) {
     uint32_t c = netCtr++;
-    if (!(uint16_t)netCtr) netCtr = (uint32_t)storeNextEpoch() << 16;
+    if (!(netCtr & (EPOCH_LEN - 1))) {
+        uint16_t e = storeNextEpoch();
+        printf("epoch %d\n", e);
+        if (e != (c >> 16) + 1) reboot();  // not stored, or the key is gone: start() deals with it
+        netCtr = (uint32_t)e << 16;
+    }
     return c;
 }
 

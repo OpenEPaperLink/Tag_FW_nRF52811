@@ -105,6 +105,7 @@ bool uiDrawImage(void);
 
 void macText(char *out, const uint8_t *mac, bool colons);
 uint32_t up(void);  // seconds since boot
+void reboot(void);
 uint64_t upMs(void);
 enum { SUPPLY_OK, SUPPLY_NO_UPDATES, SUPPLY_EMPTY };
 enum { NFC_OK, NFC_NO_CHIP, NFC_IO, NFC_VERIFY, NFC_TOO_BIG, NFC_XFER };

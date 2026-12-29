@@ -16,6 +16,7 @@ struct Rec {
 
 static uint32_t mBase, mSeq, mEnd;  // active sector, its sequence number, first free offset
 static bool mDirty;                 // a record was cut off by a power loss: move to the other sector before appending
+static uint16_t mSkip, mOther;      // epochs that may be missing: behind a bad record, in the other sector when that has no valid header
 static uint16_t mAt[KV_TYPES];      // offset of the latest record of each type
 
 static uint16_t crc16(uint16_t c, const uint8_t *p, uint32_t n) {
@@ -45,6 +46,7 @@ static void scan(void) {
     uint8_t d[KV_MAX];
     memset(mAt, 0, sizeof(mAt));
     mDirty = false;
+    mSkip = 0;
     for (mEnd = FIRST; mEnd + sizeof(r) <= SEC; mEnd += recSize(r.len)) {
         sfRead(mBase + mEnd, &r, sizeof(r));
         if (r.type == 0xFF && r.len == 0xFF && r.crc == 0xFFFF) return;
@@ -56,7 +58,9 @@ static void scan(void) {
                 continue;
             }
         }
-        mDirty = true;
+        mDirty = true;  // cut off by a power loss: then nothing is behind it. Or gone bad later
+        uint32_t behind = mEnd + recSize(KV_MAX);
+        mSkip = behind >= SEC || sfClean(mBase + behind, SEC - behind) ? 16 : 512;  // of 8 bytes each
         return;
     }
 }
@@ -77,6 +81,7 @@ void kvInit(void) {
     }
     mBase = okA && (!okB || (int32_t)(a - b) > 0) ? SF_KV_A : SF_KV_B;
     mSeq = mBase == SF_KV_A ? a : b;
+    mOther = okA != okB && !sfClean(mBase == SF_KV_A ? SF_KV_B : SF_KV_A, SEC) ? 512 : 0;
     scan();
 }
 
@@ -132,10 +137,28 @@ bool kvPut(uint8_t type, const void *buf, uint32_t len) {
     return false;
 }
 
+// A counter must never be used twice with the same key. When records may be missing it skips more than there can have been.
+// When there is no number that is surely new, the key goes: the tag has to be paired again, and with the new key it can
+// start from 1
 uint16_t storeNextEpoch(void) {
-    uint16_t e = 0;
-    kvGet(KV_EPOCH, &e, 2);
+    uint16_t old = 0;
+    bool known = kvGet(KV_EPOCH, &old, 2) == 2;
+    uint32_t e = old + mSkip + mOther;
+    if (mSkip | mOther) printf("store: damaged, skipping %d epochs\n", mSkip + mOther);
+    if (!known || e >= EPOCH_MAX) {
+        if (mAt[KV_KEY]) {
+            printf("store: message counter %s, the key has to go\n", known ? "used up" : "lost");
+            if (!kvPut(KV_KEY, 0, 0)) return 0;
+        }
+        e = 0;
+    }
     e++;
-    kvPut(KV_EPOCH, &e, 2);
-    return e;
+#ifdef STORE_FAIL
+    return 0;
+#endif
+    old = e;
+    if (!kvPut(KV_EPOCH, &old, 2)) return 0;
+    if (mOther) sfErase(mBase == SF_KV_A ? SF_KV_B : SF_KV_A, SEC);  // skip only once
+    mOther = 0;
+    return old;
 }

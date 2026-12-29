@@ -21,4 +21,8 @@ struct SetRec {
     uint8_t flags;
     uint8_t rsv[7];
 };
-uint16_t storeNextEpoch(void);  // counts up in flash, so message counters never repeat
+#ifndef EPOCH_MAX
+#define EPOCH_MAX 0xFFFF
+#endif
+uint16_t storeNextEpoch(void);  // counts up in flash, so message counters never repeat. 0: could not be stored, so do not send.
+                                // Forgets the key and starts from 1 when it cannot count up

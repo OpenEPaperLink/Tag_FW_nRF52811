@@ -49,7 +49,7 @@ static const uint8_t kChannels[4] = {CHANNELS};
 
 enum { CI_BOOT = 1, CI_PAIRED = 2, CI_XFER_FAIL = 4, CI_LOW_BATT = 8, CI_OTA_APPLY = 16, CI_OTA_REJECT = 32, CI_EPD_FAULT = 64, CI_EPD_OFF = 128 };
 
-static void reboot(void) {
+void reboot(void) {
     printf("rebooting\n");
     sfOff();
     Serial.flush();
@@ -604,6 +604,12 @@ static void checkSupply(void) {
     }
 }
 
+static void flashFailed(void) {  // without it no message counter, so nothing may be sent. A press tries again
+    uiShowNoFlash();
+    sleepFor(EMPTY_SLEEP_MS);
+    reboot();
+}
+
 static void start(void) {
     uint32_t seed;
     memset(&S, 0, sizeof(S));
@@ -617,9 +623,7 @@ static void start(void) {
     if (readSupply() == SUPPLY_EMPTY) waitForBattery();  // before anything is written: an empty battery makes the tag start over and over
     if (!sfOn()) {
         printf("flash: no chip, id %06lx\n", sfId());
-        uiShowNoFlash();
-        sleepFor(EMPTY_SLEEP_MS);
-        reboot();
+        flashFailed();
     }
     kvInit();
     boardGetOwnMac(mSelfMac);
@@ -627,7 +631,12 @@ static void start(void) {
     if (!blankMac(setRec.mac)) memcpy(mSelfMac, setRec.mac, 8);
     boardRandom((uint8_t *)&seed, 4);
     radioSeed(seed);
-    netCtr = (uint32_t)storeNextEpoch() << 16;
+    uint16_t epoch = storeNextEpoch();
+    if (!epoch) {
+        printf("flash: the message counter cannot be stored\n");
+        flashFailed();
+    }
+    netCtr = (uint32_t)epoch << 16;
     imageInit();
     nfcDetect();
     printf("type %02x, %dx%d, flash %06lx %lu KB, %lu sectors for images, nfc %02x, epoch %lu, MAC %02X%02X%02X%02X%02X%02X%02X%02X\n", tag.OEPLtype, epd->Xres,

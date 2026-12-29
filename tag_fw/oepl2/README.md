@@ -19,6 +19,8 @@ Test options, in `D="..."`:
 | `-DXFER_TRACE` | prints one line per block request after a transfer |
 | `-DDEAF_TEST` | loses the AP once in the middle of a transfer, to test resuming |
 | `-DLED_TRACE` | prints after each sleep when the LED flashed |
+| `-DEPOCH_LEN=4 -DEPOCH_MAX=3` | uses up the message counters in minutes: the tag must forget its key and ask to be paired |
+| `-DSTORE_FAIL` | the message counter cannot be stored: the tag must not send anything |
 | `-DCHANNELS=20,20,20,20` | scans only these channels |
 
 ## First installation
@@ -35,6 +37,14 @@ clears the "update pending" mark only when everything is right.
 - Images rotate over all free SPI flash and stay compressed. Clean sectors are not erased. REDRAW, and an image that is
   still in flash, need no transfer.
 - A transfer that lost the AP continues at the first missing block. This is kept in RAM: after a reset it starts over.
+
+## Message counters
+
+Every message under a key needs a counter that was never used with it. The upper half (epoch) is in the SPI flash and goes
+up at every start and every 65536 messages: 8 bytes each time, some 16 times a year at a check-in every 30 s, and one
+erase per about 475 of them. The tag sends only after a new epoch was stored and read back. If that fails it shows an error
+and stays silent. When a record turns out damaged it skips more epochs (16 or 512) than can have been lost. If the epochs
+are used up (65535), or the record is gone, it forgets its key and has to be paired again.
 
 ## LED
 
