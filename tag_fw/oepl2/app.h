@@ -33,7 +33,7 @@ struct State {
     uint32_t imageSent;
     int8_t rssiSent;
     uint32_t renderDone;       // image just drawn, 0xFFFFFFFF: nothing to report
-    uint8_t wake, resetReason;
+    uint8_t wake, resetReason, button;
     uint8_t otaPending;
     uint32_t otaSize;
     uint16_t battery, loaded;  // mV: at rest, with the radio on

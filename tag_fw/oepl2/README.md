@@ -23,6 +23,7 @@ Test options, in `D="..."`:
 ## First installation
 
 Write `boot.bin`, padded with FF to 16 KB, followed by `fw.bin`, at address 0. Later updates go by radio.
+A tag with OEPL1 firmware can also be moved by radio, from the coordinator ("Migrate to OEPL2"): done once, from 0028.
 The bootloader copies an update from SPI flash, skips pages that are already right, verifies what it wrote, and
 clears the "update pending" mark only when everything is right.
 
@@ -36,7 +37,7 @@ clears the "update pending" mark only when everything is right.
 
 ## Not done, or not tested
 
-- Only tested on one tag: Newton M3 4.3" BWR (522x152, type 2F).
+- Tested on two tags: Newton M3 4.3" BWR (522x152, type 2F) and 2.2" BWR (296x160, type 31). No other types.
 - NFC content: the chip on this tag is not an NTAG I2C and has not been identified. Waking by NFC is untested.
 - Sleep current has not been measured. The long "no AP" timers have not been run at full length.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.

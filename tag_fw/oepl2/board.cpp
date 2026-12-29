@@ -7,11 +7,28 @@
 #include "../include/wdt.h"
 #include "spiflash.h"
 
-static volatile uint8_t mWoken;
+static volatile uint8_t mWoken, mButton;
 
+// Buttons are numbered as in OEPL1: 1 and 2 are the tag's own, 3 to 10 the ones described in the UICR
+template <int N>
 static void buttonWake(void) {
-    if (!mWoken) mWoken = WAKE_GPIO;
+    if (!mWoken) {
+        mWoken = WAKE_GPIO;
+        mButton = N;
+    }
     resettimer();
+}
+
+static void (*const kAdded[8])(void) = {buttonWake<3>, buttonWake<4>, buttonWake<5>, buttonWake<6>,
+                                        buttonWake<7>, buttonWake<8>, buttonWake<9>, buttonWake<10>};
+
+static bool added(int i) { return (tag.customSetup.buttons & 1 << i) && (tag.customSetup.buttonMode[i] & 3); }
+
+uint16_t boardButtons(void) {
+    uint16_t m = tag.buttonCount > 1 ? 3 : tag.buttonCount || tag.boardType == NRF_BOARDTYPE_PEGHOOK ? 1 : 0;
+    for (int i = 0; i < 8; i++)
+        if (added(i)) m |= 4 << i;
+    return m;
 }
 
 static void nfcWake(void) {
@@ -27,18 +44,18 @@ void boardPorts(void) {
     }
     if (tag.boardType == NRF_BOARDTYPE_PEGHOOK) {
         pinMode(PEGHOOK_BUTTON, INPUT_PULLUP);
-        pinWakeAttach(PEGHOOK_BUTTON, buttonWake, false);
+        pinWakeAttach(PEGHOOK_BUTTON, buttonWake<1>, false);
     } else {
         pinMode(BUTTON1, INPUT_PULLUP);
         pinMode(BUTTON2, INPUT_PULLUP);
-        pinWakeAttach(BUTTON1, buttonWake, false);
-        pinWakeAttach(BUTTON2, buttonWake, false);
+        pinWakeAttach(BUTTON1, buttonWake<1>, false);
+        pinWakeAttach(BUTTON2, buttonWake<2>, false);
     }
     for (int i = 0; i < 8; i++) {  // buttons added by the user, described in the UICR
-        if (!(tag.customSetup.buttons & 1 << i) || !(tag.customSetup.buttonMode[i] & 3)) continue;
+        if (!added(i)) continue;
         bool low = tag.customSetup.buttonMode[i] & 1;
         pinMode(tag.customSetup.buttonPin[i], low ? INPUT_PULLUP : INPUT_PULLDOWN);
-        pinWakeAttach(tag.customSetup.buttonPin[i], buttonWake, !low);
+        pinWakeAttach(tag.customSetup.buttonPin[i], kAdded[i], !low);
     }
     pinMode(NFC_POWER, INPUT_PULLDOWN);
     pinMode(NFC_IRQ, INPUT_PULLDOWN);
@@ -46,6 +63,8 @@ void boardPorts(void) {
     digitalWrite(EPD_POWER, LOW);
     pinWakeAttach(NFC_IRQ, nfcWake, true);
 }
+
+uint8_t boardButton(void) { return mButton; }
 
 uint8_t boardWoken(void) {
     uint8_t w = mWoken;

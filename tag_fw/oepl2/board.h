@@ -2,6 +2,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 enum { WAKE_TIMER = 0, WAKE_RF = 1, WAKE_GPIO = 2, WAKE_NFC = 3, WAKE_BOOT = 0xFF };
+uint16_t boardButtons(void);  // the buttons this tag has: bit 0 is button 1
+uint8_t boardButton(void);    // the last button that made boardWoken() return WAKE_GPIO
 void boardPorts(void);         // LEDs, buttons, NFC: pins and wake sources
 uint8_t boardWoken(void);      // WAKE_GPIO or WAKE_NFC when a button or a phone asked for attention, else WAKE_TIMER; clears it
 bool boardSleep(uint32_t ms);  // false: woken early

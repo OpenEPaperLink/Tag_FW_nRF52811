@@ -72,8 +72,10 @@ uint32_t up(void) {              // to be called at least once in that time: sle
 static bool due(uint32_t at) { return (int32_t)(up() - at) >= 0; }
 
 static void woken(uint8_t by) {
-    printf("woken by %s\n", by == WAKE_NFC ? "a phone" : "a button");
     S.wake = by;
+    S.button = by == WAKE_GPIO ? boardButton() : 0;
+    if (S.button) printf("woken by button %d\n", S.button);
+    else printf("woken by a phone\n");
     S.pend |= P_WAKE;
     S.noAp = S.cycles = 0;
     if (S.powerSave) {  // gets the tag out of the long-term sleep
@@ -98,7 +100,7 @@ static void sleepFor(uint32_t ms) {
     }
     uint8_t by = boardWoken();
     if (by) woken(by);
-    else S.wake = WAKE_TIMER;
+    else if (!(S.pend & P_WAKE)) S.wake = WAKE_TIMER;  // a press the AP has not heard of yet is kept
 }
 
 // ---- measurements -----------------------------------------------------------------------------------------------
@@ -375,7 +377,8 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
     if (S.pend & P_WAKE) {
         t[0] = S.wake;
         t[1] = S.resetReason;
-        p = tlv(p, 0x05, 2, t);
+        t[2] = S.button;
+        p = tlv(p, 0x05, S.wake == WAKE_GPIO ? 3 : 2, t);
     }
     if (S.renderDone != 0xFFFFFFFF) p = tlv(p, 0x06, 4, &S.renderDone);
     if (S.nfcStatus != 0xFF) {

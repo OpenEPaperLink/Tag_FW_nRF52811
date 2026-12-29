@@ -3,6 +3,7 @@
 
 #include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
 #include "app.h"
+#include "board.h"
 #include "net.h"
 #include "radio.h"
 #include "spiflash.h"
@@ -20,7 +21,7 @@ static void tlv(uint8_t type, uint8_t len, const void *v) {
 }
 
 // Quarter turns from the picture to the display's memory: "rotatebuffer" in OpenEPaperLink's resources/tagtypes.
-// Checked on a display: 2F
+// Checked on a display: 2F, 31
 static uint8_t quarterTurns(uint8_t type) {
     switch (type) {
         case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2F: case 0x31: case 0x32: case 0x33: case 0x40:
@@ -60,11 +61,15 @@ static void build(void) {
     tlv(0x07, 5, transfer);
     tlv(0x08, sizeof(ota) - 1, ota);
     // temperature, battery voltage, REDRAW and MEASURE commands; button; NFC chip and content; LED
-    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | (tag.buttonCount ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
     wr32(b, sfSize());
     tlv(0x0C, 4, b);
+    if (boardButtons()) {
+        wr16(b, boardButtons());
+        tlv(0x10, 2, b);
+    }
     if (S.nfcAddr) {
         b[0] = S.nfcAddr;
         b[1] = 2;  // bit-banged
