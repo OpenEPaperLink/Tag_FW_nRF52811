@@ -82,6 +82,9 @@ The firmware carries the bootloader of `tag_bootloader/` (about 9 KB) and says i
 tag is the same (state 0), the OEPL1 one or an update that did not finish (1), or another one (2, which it refuses to replace). Only command 14
 BOOT_UPDATE replaces it, never the tag by itself: confirmed first, then with a battery good enough for a firmware update.
 How the pages are written, and when a power cut is fatal, is in `bootupd.cpp`. The result is in the next identify.
+Tested once, on 2026-12-30, on the 4.3" (with the OEPL1 bootloader put back by SWD first): confirmation, stub, pages 1 and 2,
+page 0 in 0.53 s, CRC of 0x0000-0x3FFF 2F7A0DC4 -> 5EA03957, read back by SWD equal to `boot.bin`; then "OEPL-BOOT 2" at
+every start, and a firmware update by radio applied by it. A power cut during the update was not tried.
 
 ## LED
 
