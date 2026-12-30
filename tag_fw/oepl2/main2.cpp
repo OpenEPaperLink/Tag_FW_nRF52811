@@ -422,14 +422,6 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         wr16(t, FW_VERSION2);
         p = tlv(p, 0x13, 2, t);
     }
-#ifdef BOOT_UPDATE
-    if (S.pend & P_BOOT) {  // test data: "B", status, pages written, CRC32 of 0..3FFF before and after
-        uint8_t v[11] = {'B', bootStatus, bootPages};
-        wr32(v + 3, bootCrcBefore);
-        wr32(v + 7, bootCrcAfter);
-        p = tlv(p, 0x03, 11, v);
-    }
-#endif
     if (!S.sentValid || S.ackSeq != S.ackSent) p = tlv(p, 0x14, 2, &S.ackSeq);
     return p - b;
 }
@@ -438,7 +430,7 @@ static void command(const struct Frame *f) {
     uint16_t seq = rd16(f->body + 6);
     uint8_t cmd = f->body[10], n = f->len, all0 = 0, allF = 0xFF;
     const uint8_t *a = f->body + 11;
-    if (S.supply == SUPPLY_EMPTY || S.storage) return;  // the last check-in: the command waits for a new battery; storage mode
+    if (S.supply == SUPPLY_EMPTY || S.storage || S.bootCmd) return;  // the last check-in: the command waits for a new battery; while confirming
     if (cmd != 1 && seq && seq == S.ackSeq) return;  // carried out already
     if (!cmd) return;
     if (cmd == 1) {
@@ -504,6 +496,9 @@ static void command(const struct Frame *f) {
         case 13:  // STORAGE: confirmed by the next check-in, then storageMode()
             S.storage = true;
             break;
+        case 14:  // BOOT_UPDATE: confirmed by the next check-in, then bootCommand()
+            if (bootCarried()) S.bootCmd = true;
+            break;
     }
     S.ackSeq = seq;
     S.soon = cmd == 11 ? 1 : 5;
@@ -563,14 +558,29 @@ static bool checkin(void) {
     return false;
 }
 
+// STORAGE and BOOT_UPDATE: the check-in with the new ackSeq first, at most 3, 1 s apart. An ACK counts as well as a REPLY
+static void confirm(void) {
+    for (int i = 0; i < 3; i++) {
+        if (checkin()) break;
+        delay(1000);
+    }
+}
+
+// BOOT_UPDATE: after the confirmation, and only with a supply good enough for a firmware update. A new identify tells how it went
+static void bootCommand(void) {
+    printf("boot: confirming\n");
+    confirm();
+    S.bootCmd = false;
+    if (S.supply != SUPPLY_OK || readLoaded() < LOAD_UPDATE_MV) bootLast = BOOT_R_LOW_BATT;
+    else bootUpdate();
+    S.identPending = true;
+}
+
 // STORAGE: tell the AP, forget the network, leave the screen white, and stay off until the battery comes out
 static void storageMode(void) {
     printf("storage: confirming\n");
     ledStop(LED_OFF);
-    for (int i = 0; i < 3; i++) {  // the key is needed for it, so this comes first
-        if (checkin()) break;
-        delay(1000);
-    }
+    confirm();  // the key is needed for it, so this comes first
     printf("storage: forgetting the pairing\n");
     kvPut(KV_KEY, 0, 0);
     kvPut(KV_CODE, 0, 0);  // a new code at the next start
@@ -601,6 +611,10 @@ static uint32_t runStep(void) {
     if (S.identPending && identSend()) S.identPending = false;
     if (checkin()) {
         if (S.storage) storageMode();  // does not return
+        if (S.bootCmd) {
+            bootCommand();
+            return 1000;  // the identify with the result
+        }
         S.misses = 0;
         if (S.noSignal) {
             S.noSignal = false;
@@ -614,15 +628,6 @@ static uint32_t runStep(void) {
             if (imageRec.id && icons != uiIcons()) redraw();
         }
         if (S.interval) showPaired();  // 0: there is something to report first
-#ifdef BOOT_UPDATE
-        static bool bootDone;  // once per start, when the supply is good enough for a firmware update
-        if (!bootDone && !S.otaPending && S.supply == SUPPLY_OK && readBattery() >= LOAD_UPDATE_MV) {
-            bootDone = true;
-            bootUpdate();
-            S.pend |= P_BOOT;
-            if (!S.soon || S.soon > FOLLOW_UP_S) S.soon = FOLLOW_UP_S;
-        }
-#endif
         if (S.otaPending == 2) otaApply(S.otaSize);  // returns only when it fails
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
         if (!S.interval) return 0;

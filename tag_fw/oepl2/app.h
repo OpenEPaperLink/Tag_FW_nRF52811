@@ -50,9 +50,10 @@ struct State {
     uint16_t nfcLen;
     uint8_t led;               // LED_*, as last changed
     bool storage;              // STORAGE received: confirm it, then go off
+    bool bootCmd;              // BOOT_UPDATE received: confirm it, then update the bootloader
 };
 extern struct State S;
-enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16, P_BOOT = 32 };  // P_ALL: after boot; the LED is off then
+enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
 
@@ -99,11 +100,14 @@ enum { OTA_OK, OTA_SAME, OTA_OTHER_BUILD, OTA_BAD };
 uint8_t otaCheck(uint32_t size, bool force);
 void otaApply(uint32_t size);
 
-// BOOT_UPDATE: bootUpdate() makes the bootloader the one built in; the result goes out in CHECKIN TLV 03 (test builds)
-enum { BOOT_SAME, BOOT_UPDATED, BOOT_PROTECTED, BOOT_BAD_IMAGE, BOOT_FAILED_STUB, BOOT_FAILED_PAGE0, BOOT_WOULD_UPDATE };
-void bootUpdate(void);
-extern uint8_t bootStatus, bootPages;
-extern uint32_t bootCrcBefore, bootCrcAfter;
+// Bootloader update (bootupd.cpp): only on command 14. Identify TLV 13 state, and lastResult
+enum { BOOT_CURRENT, BOOT_POSSIBLE, BOOT_UNKNOWN };
+enum { BOOT_R_DONE, BOOT_R_NOT_NEEDED, BOOT_R_LOW_BATT, BOOT_R_PROTECTED, BOOT_R_VERIFY };
+#define BOOT_VERSION 2  // of the bootloader carried ("OEPL-BOOT 2")
+bool bootCarried(void);
+uint8_t bootState(void);
+uint8_t bootUpdate(void);
+extern uint8_t bootLast;
 
 uint8_t uiColors(void);  // how many the display has, with white
 bool uiShowPairing(void);

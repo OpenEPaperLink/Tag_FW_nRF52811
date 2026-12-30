@@ -63,12 +63,19 @@ static void build(void) {
     uint8_t transfer[5] = {12, 88, 64, 0, RX_BUFS};  // max block shift, max part, burst, min gap, receive buffers
     tlv(0x07, 5, transfer);
     tlv(0x08, sizeof(ota) - 1, ota);
-    // temperature, battery voltage, REDRAW, MEASURE and STORAGE commands; button; NFC chip and content; LED
-    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
+    // temperature, battery voltage, REDRAW, MEASURE, STORAGE and BOOT_UPDATE commands; button; NFC chip and content; LED
+    bool boot = bootCarried();
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boot ? 1 << 10 : 0) | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
     wr32(b, sfSize());
     tlv(0x0C, 4, b);
+    if (boot) {  // bootloader: state, version carried, result of the last BOOT_UPDATE
+        b[0] = bootState();
+        wr16(b + 1, BOOT_VERSION);
+        b[3] = bootLast;
+        tlv(0x13, bootLast == 0xFF ? 3 : 4, b);
+    }
     if (boardButtons()) {
         wr16(b, boardButtons());
         tlv(0x10, 2, b);

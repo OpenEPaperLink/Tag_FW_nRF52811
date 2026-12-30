@@ -1,16 +1,17 @@
-// BOOT_UPDATE (test option): puts the bootloader of tag_bootloader/ in place of an older one, such as the OEPL1 bootloader
-// that tags moved from OEPL1 by radio still have. The new one is built into this firmware.
+// Bootloader update (command 14 BOOT_UPDATE, identify TLV 13): puts the bootloader of tag_bootloader/, which this firmware
+// carries, in place of an older one, such as the OEPL1 bootloader that tags moved from OEPL1 by radio still have. Only on
+// the command: the tag never does it by itself.
 //
 // Page 0 holds the vector table the chip starts from, so a power loss while it is erased leaves a tag that only SWD brings
 // back. The other pages must never be half old and half new while page 0 can jump into them. So, when more than page 0
 // differs:
-//   1. page 0 becomes a stub: a copy of this firmware's vector table, so a reset starts the firmware directly (no update
-//      of the firmware is possible in that state, and the next start tries again from step 2);
+//   1. page 0 becomes a stub: a copy of this firmware's vector table, so a reset starts the firmware directly (firmware
+//      updates can't be applied in that state; TLV 13 says "update possible" and another BOOT_UPDATE finishes the job);
 //   2. pages 1-3 are written and verified, those that differ;
-//   3. page 0 gets the new bootloader's first page, and is verified.
-// When only page 0 differs, only step 3. BOOT_DRY_RUN as well: only compares and reports. Every page is erased and written with interrupts off and the radio off.
+//   3. page 0 gets the new bootloader's first page, last, and is verified.
+// When only page 0 differs, only step 3. Every page is erased and written with interrupts off and the radio off.
 // The window in which a power loss is fatal: the erase and write of page 0, once or twice (datasheet: at most 85 ms per
-// erase, 41 us per word).
+// erase, 41 us per word). BOOT_DRY_RUN (test option): compares only, writes nothing, and reports "verify failed".
 #include <Arduino.h>
 
 #include "../include/wdt.h"
@@ -18,10 +19,13 @@
 #include "flashmap.h"
 #include "net.h"
 
-#ifdef BOOT_UPDATE
+#ifndef BOOT_BIN
+#error "BOOT_BIN: the bootloader to carry (the Makefile sets it)"
+#endif
 #define PAGE 4096
 #define BOOT_PAGES (APP_BASE / PAGE)
-#define VECTORS 0x200  // __isr_vector of gcc_startup_nrf52811.S
+#define VECTORS 0x200          // __isr_vector of gcc_startup_nrf52811.S
+#define CRC_OEPL1 0x2F7A0DC4u  // 0x0000-0x3FFF of the OEPL1 Newton_M3_Universal-full-flash.bin
 
 __asm__(
     ".section .rodata.bootImg,\"a\"\n"
@@ -35,8 +39,7 @@ __asm__(
     ".text\n");
 extern "C" const uint8_t bootImg[], bootImgEnd[];
 
-uint8_t bootStatus = 0xFF, bootPages;
-uint32_t bootCrcBefore, bootCrcAfter;
+uint8_t bootLast = 0xFF;  // lastResult of the last BOOT_UPDATE since the start, FF: none
 
 static uint32_t imgLen(void) { return bootImgEnd - bootImg; }
 
@@ -67,6 +70,19 @@ static uint32_t crcRegion(void) {
     return ~c;
 }
 
+bool bootCarried(void) {  // the image built in looks like a bootloader for this firmware
+    uint32_t n = imgLen(), sp = rd32(bootImg), reset = rd32(bootImg + 4);
+    return n >= 1024 && n <= APP_BASE && sp >= 0x20000000 && sp <= 0x20006000 && (reset & 1) && reset < n;
+}
+
+uint8_t bootState(void) {
+    bool same = true;
+    for (uint32_t p = 0; p < BOOT_PAGES; p++) same &= pageIs(p, false);
+    if (same) return BOOT_CURRENT;
+    if (pageIs(0, true) || crcRegion() == CRC_OEPL1) return BOOT_POSSIBLE;  // stub: an update that did not finish
+    return BOOT_UNKNOWN;
+}
+
 static void nvmc(uint32_t mode) {
     NRF_NVMC->CONFIG = mode;
     while (NRF_NVMC->READY == NVMC_READY_READY_Busy);
@@ -76,6 +92,11 @@ static bool writePage(uint32_t page, bool stub) {
     uint32_t base = page * PAGE;
     for (int attempt = 0; attempt < 3; attempt++) {
         if (pageIs(page, stub)) return true;
+#ifdef BOOT_DRY_RUN
+        printf("boot: page %lu would be written%s\n", page, stub ? " (stub)" : "");
+        return false;
+#endif
+        wdt30s();
         __disable_irq();
         nvmc(NVMC_CONFIG_WEN_Een);
         NRF_NVMC->ERASEPAGE = base;
@@ -91,38 +112,29 @@ static bool writePage(uint32_t page, bool stub) {
         }
         nvmc(NVMC_CONFIG_WEN_Ren);
         __enable_irq();
-        bootPages++;
+        printf("boot: page %lu written%s\n", page, stub ? " (stub)" : "");
     }
     return pageIs(page, stub);
 }
 
-static uint8_t update(void) {
-    uint32_t n = imgLen(), sp = rd32(bootImg), reset = rd32(bootImg + 4);
-    if (n < 1024 || n > APP_BASE || sp < 0x20000000 || sp > 0x20006000 || !(reset & 1) || reset >= n) return BOOT_BAD_IMAGE;
+// The caller has checked the supply and switched the radio off
+uint8_t bootUpdate(void) {
+    uint32_t before = crcRegion();
+    uint8_t r;
     bool rest = true;  // pages 1.. right already
     for (uint32_t p = 1; p < BOOT_PAGES; p++) rest &= pageIs(p, false);
-    if (rest && pageIs(0, false)) return BOOT_SAME;
-    if (NRF_BPROT->CONFIG0 & ((1u << BOOT_PAGES) - 1)) return BOOT_PROTECTED;  // set until a reset: an erase would fault
-#ifdef BOOT_DRY_RUN  // compares only: bootPages tells how many pages differ
-    for (uint32_t p = 0; p < BOOT_PAGES; p++) bootPages += !pageIs(p, false);
-    return BOOT_WOULD_UPDATE;
-#endif
-    if (!rest) {
-        printf("boot: page 0 becomes a stub\n");
-        if (!writePage(0, true)) return BOOT_FAILED_PAGE0;
-        for (uint32_t p = 1; p < BOOT_PAGES; p++)
-            if (!writePage(p, false)) return BOOT_FAILED_STUB;  // starts this firmware directly, tries again after a reset
+    if (!bootCarried()) r = BOOT_R_VERIFY;
+    else if (rest && pageIs(0, false)) r = BOOT_R_NOT_NEEDED;
+    else if (NRF_BPROT->CONFIG0 & ((1u << BOOT_PAGES) - 1)) r = BOOT_R_PROTECTED;  // set until a reset: an erase would fault
+    else {
+        r = BOOT_R_DONE;
+        if (!rest) {
+            if (!writePage(0, true)) r = BOOT_R_VERIFY;
+            for (uint32_t p = 1; p < BOOT_PAGES && r == BOOT_R_DONE; p++)
+                if (!writePage(p, false)) r = BOOT_R_VERIFY;  // the stub stays: it starts this firmware
+        }
+        if (r == BOOT_R_DONE && !writePage(0, false)) r = BOOT_R_VERIFY;
     }
-    printf("boot: page 0\n");
-    return writePage(0, false) ? BOOT_UPDATED : BOOT_FAILED_PAGE0;
+    printf("boot: result %d, crc %08lx -> %08lx\n", r, before, crcRegion());
+    return bootLast = r;
 }
-
-void bootUpdate(void) {
-    wdt30s();
-    bootPages = 0;
-    bootCrcBefore = crcRegion();
-    bootStatus = update();
-    bootCrcAfter = crcRegion();
-    printf("boot: status %d, %d pages written, crc %08lx -> %08lx (new %lu bytes)\n", bootStatus, bootPages, bootCrcBefore, bootCrcAfter, imgLen());
-}
-#endif

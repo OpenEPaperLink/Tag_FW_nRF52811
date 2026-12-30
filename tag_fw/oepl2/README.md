@@ -26,8 +26,7 @@ Test options, in `D="..."`:
 | `-DWAKE_TEST` | plays bouncing buttons and a phone, for tags without buttons: 4 wakes in 50 s |
 | `-DSTORE_FAIL` | the message counter cannot be stored: the tag must not send anything |
 | `-DCHANNELS=20,20,20,20` | scans only these channels |
-| `-DBOOT_UPDATE` | carries the bootloader of `tag_bootloader/` (about 10 KB) and puts it in place of an older one after the first check-in: see `bootupd.cpp`. Result in CHECKIN TLV 03: `42 status pages crcBefore(4) crcAfter(4)`, status 0 same, 1 updated, 2 protected, 3 bad image, 4 failed (page 0 is a stub that starts the firmware), 5 failed at page 0, 6 would update |
-| `-DBOOT_UPDATE -DBOOT_DRY_RUN` | only compares and reports (status 6, pages = how many differ); writes nothing |
+| `-DBOOT_DRY_RUN` | BOOT_UPDATE (command 14) only compares and reports "verify failed": nothing is written |
 
 ## First installation
 
@@ -74,6 +73,13 @@ Command 13 STORAGE: the tag checks in once more to confirm it (up to 3 check-ins
 code and images, refreshes the screen to white twice, and goes into System OFF with no wake source: no timer, button or NFC
 field wakes it. Only a reset or a new battery starts it again, unpaired, with a new pairing code. Every refresh is a full one,
 so the two white refreshes use the normal one.
+
+## Bootloader update
+
+The firmware carries the bootloader of `tag_bootloader/` (about 9 KB) and says in identify TLV 13 whether the one on the
+tag is the same (state 0), the OEPL1 one or an update that did not finish (1), or another one (2). Only command 14
+BOOT_UPDATE replaces it, never the tag by itself: confirmed first, then with a battery good enough for a firmware update.
+How the pages are written, and when a power cut is fatal, is in `bootupd.cpp`. The result is in the next identify.
 
 ## LED
 

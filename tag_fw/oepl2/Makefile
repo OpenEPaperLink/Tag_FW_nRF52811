@@ -24,21 +24,17 @@ INC := -I. -I$(FW)/include -I$(FW)/src -I$(HAL) -I$(FW) -I$(COMMON)/QRCode/src -
  $(addprefix -isystem $(SDK)/,device drivers_nrf/delay toolchain toolchain/CMSIS/Include toolchain/gcc)
 # (epd_spi.cpp has the handler under the name of the nRF52832)
 DEF := -DSPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQHandler=SPIM0_SPIS0_SPI0_IRQHandler -DARDUINO=10805 -DF_CPU=64000000L -DARDUINO_ARCH_NRF5 -DARDUINO_NRF52_DK -DNRF5 -DNRF52811 -DNRF52811_XXAA -DUSE_LFRC -DFW_VER=$(V) $(D)
-# BOOT_UPDATE builds carry the bootloader (bootupd.cpp)
+# the bootloader the firmware carries, for BOOT_UPDATE (bootupd.cpp)
 BOOT ?= $(FW)/../tag_bootloader/build/boot.bin
-ifneq ($(filter -DBOOT_UPDATE,$(D)),)
 DEF += -DBOOT_BIN=\"$(abspath $(BOOT))\"
-endif
 
 CPU := -mthumb -mcpu=cortex-m4 -mfloat-abi=soft
 CF := $(CPU) -Os -g -ffunction-sections -fdata-sections -Wall -Wno-format -MMD $(INC) $(DEF)
 
 all: $(B)/fw.bin
-ifneq ($(filter -DBOOT_UPDATE,$(D)),)
 $(B)/bootupd.o: $(BOOT)
 $(BOOT):
 	$(MAKE) -C $(FW)/../tag_bootloader
-endif
 $(B)/fw.elf: $(OBJ) app.ld
 	$(CROSS)g++ $(CPU) -Os -Wl,--gc-sections --specs=nano.specs --specs=nosys.specs -L$(SDK)/toolchain/gcc -Tapp.ld -Wl,-Map=$(B)/fw.map -Wl,--no-warn-rwx-segments $(OBJ) -lm -o $@
 	$(CROSS)size $@
