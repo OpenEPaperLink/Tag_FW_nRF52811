@@ -1,6 +1,6 @@
-# OEPL2 firmware for the nRF52811 tags. make -j8 [V=0226] [D="-DFAST_TIMERS"] [B=build-dir]
+# OEPL2 firmware for the nRF52811 tags. make -j8 [V=0228] [D="-DFAST_TIMERS"] [B=build-dir]
 CROSS ?= arm-none-eabi-
-V ?= 0226
+V ?= 0228
 B ?= build
 D ?=
 FW := ..

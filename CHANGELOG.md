@@ -2,6 +2,11 @@
 
 ## OEPL2
 
+### 0228
+- Storage mode (command 13 STORAGE): the tag confirms, forgets its pairing and images, refreshes the screen to white twice
+  and switches itself off; only a new battery (or a reset) starts it again, unpaired, with a new pairing code
+- Identify: a tag whose first identify part was lost no longer sends its identify again at every check-in
+
 ### 0226
 - Buttons are debounced, and a phone held to the tag gives one wake
 - After a press or a phone the tag checks in at once, and again 5 s later for the work that brings

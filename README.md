@@ -19,6 +19,8 @@ every message is authenticated.
 - **NFC:** put a link or text in the tag for phones to read. During pairing it holds the pairing code.
 - **LED patterns:** up to 7 coloured flashes with pauses; the tag sleeps in between. A press or a phone stops it.
 - **Buttons:** the coordinator hears which one was pressed.
+- **Storage mode:** before a tag goes into a drawer, it leaves the network, blanks its screen and switches itself off until
+  its battery is taken out and put back.
 - **Long battery life:** about 50 mAh a year at a check-in every 30 s, measured on a 2.2" tag, without new images.
   [What everything costs](tag_fw/oepl2/POWER.md).
 
@@ -30,7 +32,7 @@ There is one firmware file for all M3 tags: it reads the tag's type and display 
 |---|---|
 | 4.3" black/white/red (522x152) | tested |
 | 2.2" black/white/red (296x160) | tested |
-| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0226 itself not tried on it yet |
+| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0228 itself not tried on it yet |
 | other M3 sizes the OEPL1 firmware knows (1.3" to 11.6") | the drivers are the same, but **OEPL2 was never tried on them** |
 
 Try an untested type on one tag first, and please [tell us](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/issues) how it went.
@@ -47,8 +49,8 @@ Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/g
 
 | file in [binaries/](binaries/) | for |
 |---|---|
-| `oepl2-nrf52811-M3_UNIVERSAL-0226.bin` | updates by radio, uploaded in the coordinator |
-| `oepl2-nrf52811-M3_UNIVERSAL-0226-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
+| `oepl2-nrf52811-M3_UNIVERSAL-0228.bin` | updates by radio, uploaded in the coordinator |
+| `oepl2-nrf52811-M3_UNIVERSAL-0228-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
 
 ## Building
 
