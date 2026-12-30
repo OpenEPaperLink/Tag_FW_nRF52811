@@ -121,6 +121,20 @@ bool boardSleep(uint32_t ms) {
     return !mWoken;
 }
 
+void boardOff(void) {
+    sfOff();
+    Serial.flush();
+    delay(2);
+    __disable_irq();
+    for (int i = 0; i < 32; i++) NRF_GPIO->PIN_CNF[i] &= ~GPIO_PIN_CNF_SENSE_Msk;  // a DETECT would wake it: buttons, NFC field
+    NRF_GPIO->LATCH = 0xFFFFFFFF;
+    while (1) {  // (with a debugger attached System OFF is only emulated)
+        NRF_POWER->SYSTEMOFF = 1;
+        __DSB();
+        __WFE();
+    }
+}
+
 void boardRandom(uint8_t *out, uint32_t n) {
     NRF_RNG->CONFIG = RNG_CONFIG_DERCEN_Msk;  // with bias correction
     NRF_RNG->TASKS_START = 1;

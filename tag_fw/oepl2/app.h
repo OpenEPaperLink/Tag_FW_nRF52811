@@ -49,6 +49,7 @@ struct State {
     uint8_t nfcStatus;         // of the last write, 0xFF: nothing to report
     uint16_t nfcLen;
     uint8_t led;               // LED_*, as last changed
+    bool storage;              // STORAGE received: confirm it, then go off
 };
 extern struct State S;
 enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then
@@ -81,6 +82,7 @@ extern struct XferStats xfer;
 
 void imageInit(void);
 void imageForget(void);                     // none on the screen any more
+void imageForgetAll(void);                  // and none in the ring
 bool imageFetch(const struct ImageReq *r);  // radio on; into the ring (images), the staging area (firmware) or SF_AUX (NFC)
 uint8_t imagePlanes(void);
 uint32_t imagePlaneSize(void);
@@ -103,6 +105,7 @@ bool uiShowPaired(void);
 bool uiShowNoAp(void);
 bool uiShowSleeping(void);
 bool uiShowNoFlash(void);
+bool uiShowBlank(void);  // white, also the other planes
 bool uiDrawImage(void);
 uint8_t uiIcons(void);   // the icons that apply now: 1 no signal, 2 low battery
 

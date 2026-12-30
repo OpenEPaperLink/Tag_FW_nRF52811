@@ -296,6 +296,11 @@ bool uiShowNoFlash(void) {
     return show();
 }
 
+bool uiShowBlank(void) {  // an empty draw list: paper colour everywhere, no icons
+    if (!begin()) return false;
+    return show();
+}
+
 uint8_t uiIcons(void) { return (S.noSignal ? 1 : 0) | (S.lowBatt ? 2 : 0); }
 
 bool uiDrawImage(void) {

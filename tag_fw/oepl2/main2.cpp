@@ -430,7 +430,7 @@ static void command(const struct Frame *f) {
     uint16_t seq = rd16(f->body + 6);
     uint8_t cmd = f->body[10], n = f->len, all0 = 0, allF = 0xFF;
     const uint8_t *a = f->body + 11;
-    if (S.supply == SUPPLY_EMPTY) return;            // that was the last check-in: the command waits for a new battery
+    if (S.supply == SUPPLY_EMPTY || S.storage) return;  // the last check-in: the command waits for a new battery; storage mode
     if (cmd != 1 && seq && seq == S.ackSeq) return;  // carried out already
     if (!cmd) return;
     if (cmd == 1) {
@@ -493,6 +493,9 @@ static void command(const struct Frame *f) {
         case 12:  // LED(time, flashes)
             ledCommand(a, n - 11);
             break;
+        case 13:  // STORAGE: confirmed by the next check-in, then storageMode()
+            S.storage = true;
+            break;
     }
     S.ackSeq = seq;
     S.soon = cmd == 11 ? 1 : 5;
@@ -552,6 +555,27 @@ static bool checkin(void) {
     return false;
 }
 
+// STORAGE: tell the AP, forget the network, leave the screen white, and stay off until the battery comes out
+static void storageMode(void) {
+    printf("storage: confirming\n");
+    ledStop(LED_OFF);
+    for (int i = 0; i < 3; i++) {  // the key is needed for it, so this comes first
+        if (checkin()) break;
+        delay(1000);
+    }
+    printf("storage: forgetting the pairing\n");
+    kvPut(KV_KEY, 0, 0);
+    kvPut(KV_CODE, 0, 0);  // a new code at the next start
+    kvPut(KV_ICONS, 0, 0);
+    imageForgetAll();
+    memset(&keyRec, 0, sizeof(keyRec));
+    memset(S.ka, 0, sizeof(S.ka));
+    S.paired = false;
+    for (int i = 0; i < 2; i++) uiShowBlank();  // the only refresh there is is a full one
+    printf("storage: off until the power is removed\n");
+    boardOff();
+}
+
 static uint32_t runStep(void) {
     if (!S.haveAp || due(S.scanAt)) {
         S.haveAp = scan() || S.haveAp;
@@ -568,6 +592,7 @@ static uint32_t runStep(void) {
     }
     if (S.identPending && identSend()) S.identPending = false;
     if (checkin()) {
+        if (S.storage) storageMode();  // does not return
         S.misses = 0;
         if (S.noSignal) {
             S.noSignal = false;

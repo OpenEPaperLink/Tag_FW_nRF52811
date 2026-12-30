@@ -65,6 +65,13 @@ again once, also after the first answered check-in.
 A press counts when the contact is steady for 20 ms. A phone counts again after its field was away for 5 s. The tag checks in at
 once to report the wake, and again 5 s later; other presses in those 5 s are ignored.
 
+## Storage mode
+
+Command 13 STORAGE: the tag checks in once more to confirm it (up to 3 check-ins, 1 s apart), forgets its key, pairing
+code and images, refreshes the screen to white twice, and goes into System OFF with no wake source: no timer, button or NFC
+field wakes it. Only a reset or a new battery starts it again, unpaired, with a new pairing code. Every refresh is a full one,
+so the two white refreshes use the normal one.
+
 ## LED
 
 `led2.cpp` plays the pattern of command 12: up to 7 flashes of 1 to 15 ms, each with a colour and a pause up to 31.75 s.

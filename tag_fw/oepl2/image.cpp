@@ -57,6 +57,14 @@ void imageForget(void) {
     kvPut(KV_IMAGE, 0, 0);
 }
 
+void imageForgetAll(void) {
+    imageForget();
+    for (int i = 0; i < SLOTS; i++) {
+        if (mSlot[i].id) kvPut(KV_SLOT0 + i, 0, 0);
+        memset(&mSlot[i], 0, sizeof(mSlot[i]));
+    }
+}
+
 static bool show(const struct ImageRec *r) {
     imageRec = *r;
     return kvPut(KV_IMAGE, &imageRec.id, 4);
