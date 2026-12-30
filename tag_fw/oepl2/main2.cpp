@@ -422,6 +422,14 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         wr16(t, FW_VERSION2);
         p = tlv(p, 0x13, 2, t);
     }
+#ifdef BOOT_UPDATE
+    if (S.pend & P_BOOT) {  // test data: "B", status, pages written, CRC32 of 0..3FFF before and after
+        uint8_t v[11] = {'B', bootStatus, bootPages};
+        wr32(v + 3, bootCrcBefore);
+        wr32(v + 7, bootCrcAfter);
+        p = tlv(p, 0x03, 11, v);
+    }
+#endif
     if (!S.sentValid || S.ackSeq != S.ackSent) p = tlv(p, 0x14, 2, &S.ackSeq);
     return p - b;
 }
@@ -606,6 +614,15 @@ static uint32_t runStep(void) {
             if (imageRec.id && icons != uiIcons()) redraw();
         }
         if (S.interval) showPaired();  // 0: there is something to report first
+#ifdef BOOT_UPDATE
+        static bool bootDone;  // once per start, when the supply is good enough for a firmware update
+        if (!bootDone && !S.otaPending && S.supply == SUPPLY_OK && readBattery() >= LOAD_UPDATE_MV) {
+            bootDone = true;
+            bootUpdate();
+            S.pend |= P_BOOT;
+            if (!S.soon || S.soon > FOLLOW_UP_S) S.soon = FOLLOW_UP_S;
+        }
+#endif
         if (S.otaPending == 2) otaApply(S.otaSize);  // returns only when it fails
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
         if (!S.interval) return 0;

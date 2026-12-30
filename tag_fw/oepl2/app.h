@@ -52,7 +52,7 @@ struct State {
     bool storage;              // STORAGE received: confirm it, then go off
 };
 extern struct State S;
-enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then
+enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16, P_BOOT = 32 };  // P_ALL: after boot; the LED is off then
 extern struct KeyRec keyRec;
 extern struct SetRec setRec;
 
@@ -98,6 +98,12 @@ bool identSend(void);
 enum { OTA_OK, OTA_SAME, OTA_OTHER_BUILD, OTA_BAD };
 uint8_t otaCheck(uint32_t size, bool force);
 void otaApply(uint32_t size);
+
+// BOOT_UPDATE: bootUpdate() makes the bootloader the one built in; the result goes out in CHECKIN TLV 03 (test builds)
+enum { BOOT_SAME, BOOT_UPDATED, BOOT_PROTECTED, BOOT_BAD_IMAGE, BOOT_FAILED_STUB, BOOT_FAILED_PAGE0, BOOT_WOULD_UPDATE };
+void bootUpdate(void);
+extern uint8_t bootStatus, bootPages;
+extern uint32_t bootCrcBefore, bootCrcAfter;
 
 uint8_t uiColors(void);  // how many the display has, with white
 bool uiShowPairing(void);

@@ -26,6 +26,8 @@ Test options, in `D="..."`:
 | `-DWAKE_TEST` | plays bouncing buttons and a phone, for tags without buttons: 4 wakes in 50 s |
 | `-DSTORE_FAIL` | the message counter cannot be stored: the tag must not send anything |
 | `-DCHANNELS=20,20,20,20` | scans only these channels |
+| `-DBOOT_UPDATE` | carries the bootloader of `tag_bootloader/` (about 10 KB) and puts it in place of an older one after the first check-in: see `bootupd.cpp`. Result in CHECKIN TLV 03: `42 status pages crcBefore(4) crcAfter(4)`, status 0 same, 1 updated, 2 protected, 3 bad image, 4 failed (page 0 is a stub that starts the firmware), 5 failed at page 0, 6 would update |
+| `-DBOOT_UPDATE -DBOOT_DRY_RUN` | only compares and reports (status 6, pages = how many differ); writes nothing |
 
 ## First installation
 
