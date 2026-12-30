@@ -89,32 +89,45 @@ static void build(void) {
     }
 }
 
+// Round 1 sends every part; each later round the parts the AP's ASSOC_ACK did not list, and the last part when no
+// ASSOC_ACK came (the AP answers after the last part, or when a part completes its set). Any ASSOC_ACK that echoes a
+// counter of this identify counts, and the masks add up. The AP keeps a set it could not complete: when the first part
+// was lost, the next round's first part completes that set and the AP acknowledges it with that part's counter, while
+// the last part, sent again with it, starts a new set that the AP reports as incomplete. Taking only the echo of the
+// last part (fw <= 0227) never saw the identify acknowledged: it was sent again at every check-in, the identify loop.
 bool identSend(void) {
     struct Frame f;
-    uint8_t body[2 + PART], have = 0, all, total;
+    uint8_t body[2 + PART], have = 0, all, total, round;
+    bool acked = false;
     build();
     total = (mLen + PART - 1) / PART;
     all = (1 << total) - 1;
     netRadioOn(S.channel);
-    for (int round = 0; round < 3 && have != all; round++) {
-        uint32_t ctr = 0, t;
+    uint32_t first = netCtr, ctr = 0;  // every part of this identify has a counter from here on
+    for (round = 0; round < 3 && have != all; round++) {
         for (int i = 0; i < total; i++) {
             uint8_t n = i == total - 1 ? mLen - i * PART : PART;
-            if ((have & (1 << i)) && i != total - 1) continue;  // the last part always goes: it asks for the answer
+            if ((have & (1 << i)) && (acked || i != total - 1)) continue;
+#ifdef IDENT_DROP0  // test build: the first part of every identify "lost" in its first round
+            if (!round && !i) continue;
+#endif
             body[0] = i;
             body[1] = total;
             memcpy(body + 2, mBlob + i * PART, n);
             ctr = netSeal(MSG_ASSOC, S.ap, S.ka, KEYID_TAG, body, 2 + n, 0);
             netSendSealed();
         }
-        t = millis();
-        while (netReceive(&f, t, 40)) {
-            if (f.type != MSG_ASSOC_ACK || !netOpen(&f, S.ka, KEYID_TAG) || f.len < 5 || rd32(f.body) != ctr) continue;
-            have = f.body[4];
-            break;
+        acked = false;
+        uint32_t t = millis();
+        while (have != all && netReceive(&f, t, 40)) {
+            if (f.type != MSG_ASSOC_ACK || !netOpen(&f, S.ka, KEYID_TAG) || f.len < 5) continue;
+            uint32_t echo = rd32(f.body);
+            if (echo < first || echo > ctr) continue;  // not about this identify
+            have |= f.body[4];
+            acked = true;
         }
     }
     netRadioOff();
-    printf("ident: %d bytes, %s\n", mLen, have == all ? "acknowledged" : "NOT acknowledged");
+    printf("ident: %d bytes, %s in %d rounds\n", mLen, have == all ? "acknowledged" : "NOT acknowledged", round);
     return have == all;
 }

@@ -20,6 +20,7 @@ Test options, in `D="..."`:
 | `-DFAST_TIMERS` | shortens the long timers |
 | `-DXFER_TRACE` | prints one line per block request after a transfer |
 | `-DDEAF_TEST` | loses the AP once in the middle of a transfer, to test resuming |
+| `-DIDENT_DROP0` | leaves out the first identify part in the first round: the identify must still be acknowledged, in 2 rounds |
 | `-DLED_TRACE` | prints after each sleep when the LED flashed |
 | `-DEPOCH_LEN=4 -DEPOCH_MAX=3` | uses up the message counters in minutes: the tag must forget its key and ask to be paired |
 | `-DWAKE_TEST` | plays bouncing buttons and a phone, for tags without buttons: 4 wakes in 50 s |
