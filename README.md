@@ -14,13 +14,17 @@ every message is authenticated.
 - **Images**, encrypted if you like, compressed or raw, at about 15 KB/s. An image that is still in the tag's flash is shown
   again without a transfer.
 - **Several access points:** the tag picks the best one and moves on when it goes quiet.
-- **Updates over the air.** The bootloader checks what it copied, and carries on after a power cut. (A tag that was moved from
-  OEPL1 by radio keeps its old bootloader, which does not: put in a good battery before you update it.)
+- **Updates over the air.** The bootloader checks what it copied, and carries on after a power cut. A tag that was moved from
+  OEPL1 by radio keeps its old bootloader, which does not: put in a good battery before you update it, or replace that
+  bootloader from the coordinator ("Update bootloader": see below).
 - **NFC:** put a link or text in the tag for phones to read. During pairing it holds the pairing code.
 - **LED patterns:** up to 7 coloured flashes with pauses; the tag sleeps in between. A press or a phone stops it.
 - **Buttons:** the coordinator hears which one was pressed.
 - **Storage mode:** before a tag goes into a drawer, it leaves the network, blanks its screen and switches itself off until
   its battery is taken out and put back.
+- **Bootloader update on request:** the firmware carries the new bootloader and can put it in place of the OEPL1 one,
+  only when the coordinator sends the command (a user asked for it, after a warning). A power cut while its first page is
+  rewritten (about a tenth of a second, twice) leaves a tag that only a programmer brings back. Tested on one tag.
 - **Long battery life:** about 50 mAh a year at a check-in every 30 s, measured on a 2.2" tag, without new images.
   [What everything costs](tag_fw/oepl2/POWER.md).
 
@@ -32,7 +36,7 @@ There is one firmware file for all M3 tags: it reads the tag's type and display 
 |---|---|
 | 4.3" black/white/red (522x152) | tested |
 | 2.2" black/white/red (296x160) | tested |
-| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0228 itself not tried on it yet |
+| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 022F itself not tried on it yet |
 | other M3 sizes the OEPL1 firmware knows (1.3" to 11.6") | the drivers are the same, but **OEPL2 was never tried on them** |
 
 Try an untested type on one tag first, and please [tell us](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/issues) how it went.
@@ -49,8 +53,8 @@ Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/g
 
 | file in [binaries/](binaries/) | for |
 |---|---|
-| `oepl2-nrf52811-M3_UNIVERSAL-0228.bin` | updates by radio, uploaded in the coordinator |
-| `oepl2-nrf52811-M3_UNIVERSAL-0228-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
+| `oepl2-nrf52811-M3_UNIVERSAL-022F.bin` | updates by radio, uploaded in the coordinator |
+| `oepl2-nrf52811-M3_UNIVERSAL-022F-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
 
 ## Building
 

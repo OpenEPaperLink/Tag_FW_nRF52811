@@ -2,6 +2,16 @@
 
 ## OEPL2
 
+### 022F
+- Bootloader update on request (command 14 BOOT_UPDATE, feature bit 10, identify TLV 13): a tag moved from OEPL1 by radio
+  can get the new bootloader, which checks what it copies and carries on after a power cut. The tag never does it by itself.
+  It confirms the command, checks its battery, makes the first page a stub that starts the firmware directly, writes the
+  other pages, then the first page last, verifies everything and reports the result in a new identify. It refuses an
+  unknown bootloader. Tested once, on a 4.3" with the OEPL1 bootloader; a power cut halfway was not tried, and leaves a tag
+  that only a programmer can bring back while the first page is rewritten (about 0.1 s, twice)
+- No UART log in release builds: 7 KB less flash, and about 7 ms less awake time per check-in. `make LOG=1` gives a build
+  with the log, for debugging
+
 ### 0228
 - Storage mode (command 13 STORAGE): the tag confirms, forgets its pairing and images, refreshes the screen to white twice
   and switches itself off; only a new battery (or a reset) starts it again, unpaired, with a new pairing code

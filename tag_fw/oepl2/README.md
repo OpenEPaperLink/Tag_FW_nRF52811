@@ -7,13 +7,13 @@ Tag firmware for the OEPL2 protocol. It uses the display drivers, fonts and tag 
 
     export PATH=$PATH:<gcc-arm-none-eabi>/bin
     make -C tag_bootloader                         # boot.bin, at 0x0000, at most 16 KB
-    make -C tag_fw/oepl2 -j8 V=0228 B=build0228    # fw.bin, linked at 0x4000; LOG=1 for a debug build with the UART log
+    make -C tag_fw/oepl2 -j8 V=022F B=build022F    # fw.bin, linked at 0x4000; LOG=1 for a debug build with the UART log
 
 Clone with `--recurse-submodules`: without `common` and `shared` it does not build.
 `V` is the version (4 hex digits; the default is the last published one). **Builds have no log** unless you add `LOG=1`:
 then the tag prints what it does on its TX pin at 115200 baud (`quiet.h` explains how it is left out). The log costs about 7 KB
-of flash and keeps the tag awake some 7 ms longer at every check-in, about a fifth of what a check-in costs. Use a new `B` for every version or option: files
-that did not change are not built again. The coordinator refuses the version a tag already has, unless forced.
+of flash and keeps the tag awake some 7 ms longer at every check-in, about a fifth of what a check-in costs. Use a new `B`
+for every version or option: files that did not change are not built again. The coordinator refuses the version a tag already has, unless forced.
 Test options, in `D="..."` (those that print need `LOG=1` as well):
 
 | option | |
@@ -82,9 +82,9 @@ The firmware carries the bootloader of `tag_bootloader/` (about 9 KB) and says i
 tag is the same (state 0), the OEPL1 one or an update that did not finish (1), or another one (2, which it refuses to replace). Only command 14
 BOOT_UPDATE replaces it, never the tag by itself: confirmed first, then with a battery good enough for a firmware update.
 How the pages are written, and when a power cut is fatal, is in `bootupd.cpp`. The result is in the next identify.
-Tested once, on 2026-12-30, on the 4.3" (with the OEPL1 bootloader put back by SWD first): confirmation, stub, pages 1 and 2,
-page 0 in 0.53 s, CRC of 0x0000-0x3FFF 2F7A0DC4 -> 5EA03957, read back by SWD equal to `boot.bin`; then "OEPL-BOOT 2" at
-every start, and a firmware update by radio applied by it. A power cut during the update was not tried.
+Tested once, on a 4.3" with the OEPL1 bootloader: confirmation, stub, pages 1 and 2, page 0 in 0.53 s, CRC of
+0x0000-0x3FFF 2F7A0DC4 -> 5EA03957, read back by SWD equal to `boot.bin`; then "OEPL-BOOT 2" at every start, and a firmware
+update by radio applied by it. A power cut during the update was not tried.
 
 ## LED
 
@@ -108,3 +108,4 @@ About 50 mAh per year at a check-in every 30 s, without new images. What everyth
 - LED: stopping a pattern by button, or by a low battery, was not tested (a phone and the end of its time were).
 - Waking from power-save, and REBOOT or SET_MAC as the first command after pairing, were not tested.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.
+- Bootloader update: tested once (above); not with a power cut halfway, and not on the 2.2" or 11.6".
