@@ -56,8 +56,9 @@ Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/g
 
     git clone --recurse-submodules https://github.com/OpenEPaperLink/Tag_FW_nRF52811
     cd Tag_FW_nRF52811
-    make -C tag_fw/oepl2 -j8        # build/fw.bin
-    make -C tag_bootloader -j8      # build/boot.bin
+    make -C tag_bootloader -j8      # build/boot.bin (the firmware carries it, for the bootloader update)
+    make -C tag_fw/oepl2 -j8        # build/fw.bin, without a log
+    make -C tag_fw/oepl2 -j8 LOG=1 B=build-log   # with the UART log (115200 baud), for debugging
 
 It needs `make` and `arm-none-eabi-gcc` on the path (built with 14.2). PlatformIO is not needed. Versions, test options and
 how it works inside: [tag_fw/oepl2](tag_fw/oepl2/README.md).

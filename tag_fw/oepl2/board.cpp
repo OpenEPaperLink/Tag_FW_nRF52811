@@ -110,8 +110,9 @@ bool boardStirred(void) { return mWoken; }
 
 bool boardSleep(uint32_t ms) {
     sfOff();
-    Serial.flush();
+#ifndef QUIET
     delay(2);  // the last character
+#endif
     if (!mWoken) sleepForMs(ms);
     wdt30s();
     sfOn();
@@ -123,8 +124,9 @@ bool boardSleep(uint32_t ms) {
 
 void boardOff(void) {
     sfOff();
-    Serial.flush();
+#ifndef QUIET
     delay(2);
+#endif
     __disable_irq();
     for (int i = 0; i < 32; i++) NRF_GPIO->PIN_CNF[i] &= ~GPIO_PIN_CNF_SENSE_Msk;  // a DETECT would wake it: buttons, NFC field
     NRF_GPIO->LATCH = 0xFFFFFFFF;
@@ -162,7 +164,9 @@ uint8_t boardResetReason(void) {
 
 extern "C" int _write(int file, char *ptr, int len) {
     (void)file;
+#ifndef QUIET
     Serial.write((const uint8_t *)ptr, len);
+#endif
     return len;
 }
 

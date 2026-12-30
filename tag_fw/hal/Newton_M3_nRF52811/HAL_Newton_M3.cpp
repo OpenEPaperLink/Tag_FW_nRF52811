@@ -206,12 +206,16 @@ void sleepForMs(uint32_t ms) {
     NRF_CLOCK->TASKS_HFCLKSTOP = 1U;
     while ((NRF_CLOCK->HFCLKSTAT & 0x10001) == 0x10001)
         ;
+#ifndef QUIET  // (OEPL2 release builds have no log)
     Serial.end();
+#endif
     yield();
     // sleep, playing the LED pattern if there is one
     ledSleep(ms);
+#ifndef QUIET
     // we have to restart the serial
     Serial.begin(115200);
+#endif
 }
 
 #define LF_FREQUENCY 32768UL

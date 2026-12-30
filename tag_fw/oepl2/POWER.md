@@ -5,6 +5,10 @@ PPK2 at 3.0 V, room temperature, access point close by (-38 dBm). Sampled at 100
 another meter. Other M3 tags have other displays and perhaps other LED resistors: the radio and sleep figures should be
 close, those of the display and LED may differ.
 
+These figures are with the UART log, as all builds had it then. Builds without it (the default from 022C) print nothing and
+skip the wait for the last character before each sleep: by calculation about 7.7 ms less awake time per check-in (66
+characters at 115200 baud, 5.7 ms, and a 2 ms wait), some 20 uC at the CPU's 3 mA. Not measured yet.
+
 1 mC = 0.28 uAh. A constant 1 uA is 8.8 mAh per year. A CR2450 holds about 620 mAh (nominal).
 
 ## Baseline

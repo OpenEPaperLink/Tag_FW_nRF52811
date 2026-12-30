@@ -119,7 +119,9 @@ static void epdBusyWait(bool readyHigh, uint32_t timeout) {
     bool timedOut = false;
     wdt120s();
     pinWakeAttach(EPD_BUSY, epd_busy, readyHigh);
+#ifndef QUIET  // (OEPL2 release builds have no log)
     Serial.end();
+#endif
     NRF_CLOCK->TASKS_HFCLKSTOP = 1;
     while (true) {
         pinWakeArm();
@@ -132,7 +134,9 @@ static void epdBusyWait(bool readyHigh, uint32_t timeout) {
         if (timeout && waited >= timeout) timedOut = true;
         if (waited >= EPD_BUSY_MAX_MS) break;
     }
+#ifndef QUIET
     Serial.begin(115200);
+#endif
     pinWakeDetach(EPD_BUSY);
     if (waited >= EPD_BUSY_MAX_MS) {
         printf("screen still busy after %lu ms, giving up\n", waited);

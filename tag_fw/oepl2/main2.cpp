@@ -52,8 +52,9 @@ enum { CI_BOOT = 1, CI_PAIRED = 2, CI_XFER_FAIL = 4, CI_LOW_BATT = 8, CI_OTA_APP
 void reboot(void) {
     printf("rebooting\n");
     sfOff();
-    Serial.flush();
-    delay(20);
+#ifndef QUIET
+    delay(20);  // the last characters
+#endif
     NVIC_SystemReset();
 }
 
@@ -740,7 +741,9 @@ void wakeTest(void);
 
 void setup() {
     wdt30s();
+#ifndef QUIET
     Serial.begin(115200);
+#endif
     printf("\nOEPL2 " BUILD_NAME " %04x\n", FW_VERSION2);
     setupBatteryVoltage();
     setupTemperature();

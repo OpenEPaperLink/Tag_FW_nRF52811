@@ -1,4 +1,4 @@
-# OEPL2 firmware for the nRF52811 tags. make -j8 [V=0228] [D="-DFAST_TIMERS"] [B=build-dir]
+# OEPL2 firmware for the nRF52811 tags. make -j8 [V=0228] [LOG=1] [D="-DFAST_TIMERS"] [B=build-dir]
 CROSS ?= arm-none-eabi-
 V ?= 0228
 B ?= build
@@ -24,12 +24,18 @@ INC := -I. -I$(FW)/include -I$(FW)/src -I$(HAL) -I$(FW) -I$(COMMON)/QRCode/src -
  $(addprefix -isystem $(SDK)/,device drivers_nrf/delay toolchain toolchain/CMSIS/Include toolchain/gcc)
 # (epd_spi.cpp has the handler under the name of the nRF52832)
 DEF := -DSPIM1_SPIS1_TWIM1_TWIS1_SPI1_TWI1_IRQHandler=SPIM0_SPIS0_SPI0_IRQHandler -DARDUINO=10805 -DF_CPU=64000000L -DARDUINO_ARCH_NRF5 -DARDUINO_NRF52_DK -DNRF5 -DNRF52811 -DNRF52811_XXAA -DUSE_LFRC -DFW_VER=$(V) $(D)
+# Release builds have no UART log (quiet.h); LOG=1 keeps it, for debugging and the test options that print
+LOG ?=
+ifeq ($(LOG),)
+DEF += -DQUIET
+QF := -include quiet.h -Wno-unused-variable -Wno-unused-but-set-variable
+endif
 # the bootloader the firmware carries, for BOOT_UPDATE (bootupd.cpp)
 BOOT ?= $(FW)/../tag_bootloader/build/boot.bin
 DEF += -DBOOT_BIN=\"$(abspath $(BOOT))\"
 
 CPU := -mthumb -mcpu=cortex-m4 -mfloat-abi=soft
-CF := $(CPU) -Os -g -ffunction-sections -fdata-sections -Wall -Wno-format -MMD $(INC) $(DEF)
+CF := $(CPU) -Os -g -ffunction-sections -fdata-sections -Wall -Wno-format -MMD $(INC) $(DEF) $(QF)
 
 all: $(B)/fw.bin
 $(B)/bootupd.o: $(BOOT)
