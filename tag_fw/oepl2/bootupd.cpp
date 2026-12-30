@@ -117,7 +117,7 @@ static bool writePage(uint32_t page, bool stub) {
     return pageIs(page, stub);
 }
 
-// The caller has checked the supply and switched the radio off
+// The caller has checked the state (1) and the supply, and switched the radio off
 uint8_t bootUpdate(void) {
     uint32_t before = crcRegion();
     uint8_t r;

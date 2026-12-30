@@ -102,7 +102,7 @@ void otaApply(uint32_t size);
 
 // Bootloader update (bootupd.cpp): only on command 14. Identify TLV 13 state, and lastResult
 enum { BOOT_CURRENT, BOOT_POSSIBLE, BOOT_UNKNOWN };
-enum { BOOT_R_DONE, BOOT_R_NOT_NEEDED, BOOT_R_LOW_BATT, BOOT_R_PROTECTED, BOOT_R_VERIFY };
+enum { BOOT_R_DONE, BOOT_R_NOT_NEEDED, BOOT_R_LOW_BATT, BOOT_R_PROTECTED, BOOT_R_VERIFY, BOOT_R_UNKNOWN };
 #define BOOT_VERSION 2  // of the bootloader carried ("OEPL-BOOT 2")
 bool bootCarried(void);
 uint8_t bootState(void);

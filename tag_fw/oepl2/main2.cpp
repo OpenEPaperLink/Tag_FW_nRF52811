@@ -571,8 +571,12 @@ static void bootCommand(void) {
     printf("boot: confirming\n");
     confirm();
     S.bootCmd = false;
-    if (S.supply != SUPPLY_OK || readLoaded() < LOAD_UPDATE_MV) bootLast = BOOT_R_LOW_BATT;
+    uint8_t state = bootState();
+    if (state == BOOT_CURRENT) bootLast = BOOT_R_NOT_NEEDED;
+    else if (state == BOOT_UNKNOWN) bootLast = BOOT_R_UNKNOWN;  // refused: what is there may not be a bootloader this firmware can replace
+    else if (S.supply != SUPPLY_OK || readLoaded() < LOAD_UPDATE_MV) bootLast = BOOT_R_LOW_BATT;
     else bootUpdate();
+    printf("boot: state %d, result %d\n", state, bootLast);
     S.identPending = true;
 }
 
