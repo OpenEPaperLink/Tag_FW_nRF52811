@@ -72,12 +72,14 @@ uint32_t up(void) { return upMs() / 1000; }
 
 static bool due(uint32_t at) { return (int32_t)(up() - at) >= 0; }
 
+#define FOLLOW_UP_S 5
 static void woken(uint8_t by) {
     S.wake = by;
     S.button = by == WAKE_GPIO ? boardButton() : 0;
     if (S.button) printf("woken by button %d\n", S.button);
     else printf("woken by a phone\n");
     S.pend |= P_WAKE;
+    S.soon = FOLLOW_UP_S;  // after the check-in that tells of it, for the work that brings
     ledUser();
     S.noAp = S.cycles = 0;
     if (S.powerSave) {  // gets the tag out of the long-term sleep
@@ -93,16 +95,17 @@ static void woken(uint8_t by) {
 static void sleepFor(uint32_t ms) {
     const uint32_t part = 12UL * 3600 * 1000;
     printf("sleep %lu ms\n", ms);
-    while (ms) {
-        uint32_t n = ms < part ? ms : part;
-        bool whole = boardSleep(n);
-        up();
-        if (!whole) break;
-        ms -= n;
+    static uint64_t burst;  // until then further presses belong to the one that was reported
+    uint64_t end = upMs() + ms, now;
+    while ((now = upMs()) < end) {
+        boardSleep(end - now < part ? end - now : part);
+        uint8_t by = boardWoken();
+        if (!by || upMs() < burst) continue;
+        burst = upMs() + FOLLOW_UP_S * 1000;
+        woken(by);
+        return;
     }
-    uint8_t by = boardWoken();
-    if (by) woken(by);
-    else if (!(S.pend & P_WAKE)) S.wake = WAKE_TIMER;  // a press the AP has not heard of yet is kept
+    if (!(S.pend & P_WAKE)) S.wake = WAKE_TIMER;  // a press the AP has not heard of yet is kept
 }
 
 // ---- measurements -----------------------------------------------------------------------------------------------
@@ -301,7 +304,7 @@ static bool scan(void) {
 static void redraw(void) {
     if (!imageRec.id) return;
     uiDrawImage();
-    S.showPaired = false;
+    S.showPaired = S.checkIcons = false;
 }
 
 static void showPaired(void) {
@@ -571,6 +574,12 @@ static uint32_t runStep(void) {
             S.showPaired = !imageRec.id;
             redraw();
         }
+        if (S.interval && S.checkIcons) {
+            uint8_t icons = 0;
+            S.checkIcons = false;
+            kvGet(KV_ICONS, &icons, 1);
+            if (imageRec.id && icons != uiIcons()) redraw();
+        }
         if (S.interval) showPaired();  // 0: there is something to report first
         if (S.otaPending == 2) otaApply(S.otaSize);  // returns only when it fails
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
@@ -656,6 +665,7 @@ static void start(void) {
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
         S.showPaired = !imageRec.id;
+        S.checkIcons = true;
         printf("paired, channel %d\n", S.channel);
         return;
     }
@@ -673,6 +683,9 @@ static void start(void) {
 #ifdef SELF_TEST
 void selfTest(void);
 #endif
+#ifdef WAKE_TEST
+void wakeTest(void);
+#endif
 
 void setup() {
     wdt30s();
@@ -687,6 +700,9 @@ void loop() {
     selfTest();
 #endif
     start();
+#ifdef WAKE_TEST
+    wakeTest();
+#endif
     while (1) {
         wdt30s();
         if (S.powerSave || due(S.battAt)) checkSupply();

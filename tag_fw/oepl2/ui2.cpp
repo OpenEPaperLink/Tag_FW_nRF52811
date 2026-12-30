@@ -296,7 +296,10 @@ bool uiShowNoFlash(void) {
     return show();
 }
 
+uint8_t uiIcons(void) { return (S.noSignal ? 1 : 0) | (S.lowBatt ? 2 : 0); }
+
 bool uiDrawImage(void) {
+    uint8_t before = 0, icons = uiIcons();
     if (!imageRec.id || S.epdOff) return false;
     if (!imageOpen()) {
         S.epdFault = 0x80;
@@ -306,10 +309,14 @@ bool uiDrawImage(void) {
         imageClose();
         return false;
     }
+    kvGet(KV_ICONS, &before, 1);
+    before |= icons;  // a power cut during the refresh can leave the old ones or the new ones
+    kvPut(KV_ICONS, &before, 1);
     drawAddImage(IMG_VIRTUAL);
     addOverlay();
     bool ok = show(), damaged = imageReadError();
     imageClose();
     if (damaged) S.epdFault |= 0x80;
+    if (ok) kvPut(KV_ICONS, &icons, 1);
     return ok && !damaged;
 }

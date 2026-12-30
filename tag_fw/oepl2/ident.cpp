@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 #include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "../../shared/oepl-definitions.h"
 #include "app.h"
 #include "board.h"
 #include "net.h"
@@ -21,13 +22,15 @@ static void tlv(uint8_t type, uint8_t len, const void *v) {
 }
 
 // Quarter turns from the picture to the display's memory: "rotatebuffer" in OpenEPaperLink's resources/tagtypes.
-// Checked on a display: 2F, 31
+// Checked on a display: 2F, 31, 37 (116B)
 static uint8_t quarterTurns(uint8_t type) {
     switch (type) {
         case 0x29: case 0x2A: case 0x2B: case 0x2C: case 0x2F: case 0x31: case 0x32: case 0x33: case 0x40:
         case 0x45: case 0x46: case 0x47: case 0x4B: case 0x4E: case 0x4F:
             return 3;
-        case 0x2D: case 0x2E: case 0x37: case 0x38:
+        case 0x37:  // there are two 11.6" panels; seen on the second one only
+            return tag.solumType == STYPE_SIZE_116B ? 0 : 2;
+        case 0x2D: case 0x2E: case 0x38:
             return 2;
         case 0x44: case 0x48:
             return 1;

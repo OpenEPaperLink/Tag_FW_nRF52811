@@ -8,6 +8,7 @@
 #include "spiflash.h"
 
 static volatile uint8_t mWoken, mButton;
+static volatile uint32_t mWokenAt;  // ms
 
 // Buttons are numbered as in OEPL1: 1 and 2 are the tag's own, 3 to 10 the ones described in the UICR
 template <int N>
@@ -15,6 +16,7 @@ static void buttonWake(void) {
     if (!mWoken) {
         mWoken = WAKE_GPIO;
         mButton = N;
+        mWokenAt = millis();
     }
     resettimer();
 }
@@ -32,9 +34,16 @@ uint16_t boardButtons(void) {
 }
 
 static void nfcWake(void) {
-    mWoken = WAKE_NFC;
+    if (!mWoken) {
+        mWoken = WAKE_NFC;
+        mWokenAt = millis();
+    }
     resettimer();
 }
+
+#ifdef WAKE_TEST
+void boardFakePhone(void) { nfcWake(); }
+#endif
 
 void boardPorts(void) {
     static const uint8_t leds[3] = {LED_RED, LED_GREEN, LED_BLUE};
@@ -66,8 +75,33 @@ void boardPorts(void) {
 
 uint8_t boardButton(void) { return mButton; }
 
+static bool pressed(uint8_t button) {
+    if (button > 2) return digitalRead(tag.customSetup.buttonPin[button - 3]) == (tag.customSetup.buttonMode[button - 3] & 1 ? LOW : HIGH);
+    return digitalRead(button == 2 ? BUTTON2 : tag.boardType == NRF_BOARDTYPE_PEGHOOK ? PEGHOOK_BUTTON : BUTTON1) == LOW;
+}
+
+// A contact that bounces, also when it is let go, is not a press: it has to be steady for 20 ms
+static bool steady(uint8_t button) {
+    uint32_t t = millis();
+    if (t - mWokenAt > 50) return true;  // pressed while the tag was busy: too late to tell
+    for (int n = 0; millis() - t < 80;) {
+        n = pressed(button) ? n + 1 : 0;
+        if (n >= 20) return true;
+        delay(1);
+    }
+    return false;
+}
+
 uint8_t boardWoken(void) {
+    static uint32_t field;  // when a phone was last noticed: it switches its field off and on all the time
+    static bool phone;
     uint8_t w = mWoken;
+    if (w == WAKE_GPIO && !steady(mButton)) w = WAKE_TIMER;
+    if (w == WAKE_NFC) {
+        if (phone && mWokenAt - field < NFC_QUIET_MS) w = WAKE_TIMER;
+        phone = true;
+        field = mWokenAt;
+    }
     mWoken = 0;
     return w;
 }

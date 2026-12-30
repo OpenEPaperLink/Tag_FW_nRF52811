@@ -22,6 +22,7 @@ Test options, in `D="..."`:
 | `-DDEAF_TEST` | loses the AP once in the middle of a transfer, to test resuming |
 | `-DLED_TRACE` | prints after each sleep when the LED flashed |
 | `-DEPOCH_LEN=4 -DEPOCH_MAX=3` | uses up the message counters in minutes: the tag must forget its key and ask to be paired |
+| `-DWAKE_TEST` | plays bouncing buttons and a phone, for tags without buttons: 4 wakes in 50 s |
 | `-DSTORE_FAIL` | the message counter cannot be stored: the tag must not send anything |
 | `-DCHANNELS=20,20,20,20` | scans only these channels |
 
@@ -56,6 +57,14 @@ After pairing, the first check-in comes before the 20 s refresh, so the coordina
 after every start without an image, and drawn after the first answered check-in. So no used pairing code or "sleeping" text stays
 on a tag that is online. An image that arrives first replaces it.
 
+With an image: the icons drawn over it are remembered in flash. If they no longer apply after a restart, the image is drawn
+again once, also after the first answered check-in.
+
+## Buttons and phones
+
+A press counts when the contact is steady for 20 ms. A phone counts again after its field was away for 5 s. The tag checks in at
+once to report the wake, and again 5 s later; other presses in those 5 s are ignored.
+
 ## LED
 
 `led2.cpp` plays the pattern of command 12: up to 7 flashes of 1 to 15 ms, each with a colour and a pause up to 31.75 s.
@@ -68,7 +77,9 @@ About 50 mAh per year at a check-in every 30 s, without new images. What everyth
 
 ## Not done, or not tested
 
-- Tested on two tags: Newton M3 4.3" BWR (522x152, type 2F) and 2.2" BWR (296x160, type 31). No other types.
+- Tested on three tags: Newton M3 4.3" BWR (522x152, type 2F), 2.2" BWR (296x160, type 31) and, with 0224 only, 11.6" BWR
+  (960x640, type 37). No other types.
+- The debouncing was tested with simulated presses, not with a real button or phone.
 - NFC: both tags have a 3ALogics TNB132M (type 3, up to 816 bytes). Writing content works; waking by phone was tested
   on the 4.3" one.
   The code for the NXP NTAG I2C has not run on an M3 tag with that chip.

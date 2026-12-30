@@ -89,3 +89,44 @@ void selfTest(void) {
     delay(50);
 }
 #endif
+
+// make B=build-wake D=-DWAKE_TEST: plays bouncing buttons and a phone on a tag without buttons, by switching the pins' own pull
+// resistors from a timer while the tag sleeps. See the log for what counted as a wake
+#ifdef WAKE_TEST
+#include <Arduino.h>
+
+#include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "app.h"
+
+static const struct { uint32_t at; uint8_t pin, on; } kPlay[] = {  // ms; on: pressed
+    {8000, BUTTON1, 1}, {8001, BUTTON1, 0}, {8003, BUTTON1, 1}, {8004, BUTTON1, 0}, {8006, BUTTON1, 1},  // bounces, held for 150 ms,
+    {8156, BUTTON1, 0}, {8158, BUTTON1, 1}, {8160, BUTTON1, 0}, {8163, BUTTON1, 1}, {8165, BUTTON1, 0},  // bounces: 1 wake
+    {10000, BUTTON2, 1}, {10100, BUTTON2, 0},                                                            // within the 5 s: none
+    {18000, BUTTON1, 1}, {18003, BUTTON1, 0},                                                            // a glitch: none
+    {21000, BUTTON2, 1}, {24000, BUTTON2, 0},                                                            // held for 3 s: 1 wake
+    // a phone near the tag for 9 s, its field comes and goes: 1 wake. (The NFC chip holds the real pin: this calls the handler)
+    {34000, NFC_IRQ, 1}, {35000, NFC_IRQ, 1}, {36000, NFC_IRQ, 1}, {38500, NFC_IRQ, 1}, {40500, NFC_IRQ, 1}, {42500, NFC_IRQ, 1},
+    {49000, NFC_IRQ, 1},  // it comes back: 1 wake
+};
+static volatile uint32_t mStep;
+
+void boardFakePhone(void);
+
+extern "C" void TIMER1_IRQHandler(void) {
+    NRF_TIMER1->EVENTS_COMPARE[0] = 0;
+    (void)NRF_TIMER1->EVENTS_COMPARE[0];
+    uint32_t p = digitalPinToPin(kPlay[mStep].pin);
+    if (kPlay[mStep].pin == NFC_IRQ) boardFakePhone();
+    else NRF_GPIO->PIN_CNF[p] = (NRF_GPIO->PIN_CNF[p] & ~GPIO_PIN_CNF_PULL_Msk) | ((kPlay[mStep].on ? 1 : 3) << GPIO_PIN_CNF_PULL_Pos);
+    if (++mStep < sizeof(kPlay) / sizeof(kPlay[0])) NRF_TIMER1->CC[0] = kPlay[mStep].at * 125;
+}
+
+void wakeTest(void) {
+    NRF_TIMER1->BITMODE = TIMER_BITMODE_BITMODE_32Bit;
+    NRF_TIMER1->PRESCALER = 7;  // 125 kHz
+    NRF_TIMER1->CC[0] = kPlay[0].at * 125;
+    NRF_TIMER1->INTENSET = TIMER_INTENSET_COMPARE0_Msk;
+    NVIC_EnableIRQ(TIMER1_IRQn);
+    NRF_TIMER1->TASKS_START = 1;
+}
+#endif

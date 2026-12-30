@@ -41,6 +41,7 @@ struct State {
     int8_t temp;
     bool lowBatt, noSignal;    // icons on the screen
     bool showPaired;           // due after the next answered check-in: the screen may still have the pairing code, "sleeping", ...
+    bool checkIcons;           // after a restart: the image may have icons on it that no longer apply
     uint8_t epdFault, epdFails;
     bool epdOff;
     uint8_t week;              // power-save refresh count: moves the text
@@ -103,6 +104,7 @@ bool uiShowNoAp(void);
 bool uiShowSleeping(void);
 bool uiShowNoFlash(void);
 bool uiDrawImage(void);
+uint8_t uiIcons(void);   // the icons that apply now: 1 no signal, 2 low battery
 
 void macText(char *out, const uint8_t *mac, bool colons);
 uint32_t up(void);  // seconds since boot

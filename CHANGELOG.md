@@ -2,6 +2,12 @@
 
 ## OEPL2
 
+### 0226
+- Buttons are debounced, and a phone held to the tag gives one wake
+- After a press or a phone the tag checks in at once, and again 5 s later for the work that brings
+- 11.6": the picture was upside down (on the panel of tags with a MAC that ends in BA9B)
+- Icons drawn over an image (no signal, low battery) no longer stay after a restart, such as a battery change
+
 ### 0224
 First published OEPL2 version.
 - Pairing with a code (and QR code) on the screen, encrypted check-ins and images, several access points
