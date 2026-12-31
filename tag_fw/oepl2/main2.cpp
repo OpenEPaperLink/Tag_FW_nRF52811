@@ -370,7 +370,9 @@ static void doImage(const struct Frame *f) {
     }
     bool ok = imageFetch(&r);
     netRadioOff();
-    S.interval = 0;  // report at once
+    if (ok) S.interval = 0;  // report at once
+    else S.soon = 10;        // a failed fetch (out of memory, AP gone) waits a little: at once, the same command
+                             // came straight back and failed again, several times a second
     if (r.type == DT_NFC) {
         S.nfcLen = r.size;
         S.nfcStatus = ok ? nfcWrite(0, SF_AUX, r.size) : (uint8_t)NFC_XFER;
