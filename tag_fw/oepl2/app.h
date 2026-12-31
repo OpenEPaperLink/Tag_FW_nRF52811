@@ -54,6 +54,8 @@ struct State {
     bool diagPending;          // DIAG, or three phone taps: show the diagnostics screen
     uint16_t diagSecs;         // for this long, 0: DIAG_DEFAULT_S
     uint32_t diagUntil;        // uptime when the picture comes back, 0: not on the screen
+    char name[21];             // the tag's own name (NAME, spec/06): printable ASCII, "" none; kept in KV_NAME
+    bool nameRedraw;           // a new name: draw the status screen again (when it is on)
 };
 extern struct State S;
 enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then

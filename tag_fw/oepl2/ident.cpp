@@ -66,7 +66,7 @@ static void build(void) {
     tlv(0x08, sizeof(ota) - 1, ota);
     // temperature, battery voltage, REDRAW, MEASURE, STORAGE, BOOT_UPDATE and DIAG commands; button; NFC chip and content; LED
     bool boot = bootCarried();
-    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boot ? 1 << 10 : 0) | 1 << 11 | 1 << 12 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boot ? 1 << 10 : 0) | 1 << 11 | 1 << 12 | 1 << 13 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
     if (tag.model[0] || tag.typeName[0]) {  // TLV 15 MODEL: the label's model code, 0, the type name
@@ -76,6 +76,7 @@ static void build(void) {
         for (int i = 0; i < 16 && tag.typeName[i]; i++) m[n++] = tag.typeName[i];
         tlv(0x15, n, m);
     }
+    if (S.name[0] && !setupActive()) tlv(0x16, strlen(S.name), S.name);  // TLV 16 NAME (encrypted, as all of identify)
     if (setupActive()) {  // TLV 14 SETUP_REPORT (spec/14): the infopage as it is, not as staged
         uint8_t r[2 + 32 + 3], used = 0;
         r[0] = 0x01, r[1] = 32;  // STOCK: the factory part, 0x00-0x1F

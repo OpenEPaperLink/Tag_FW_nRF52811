@@ -228,14 +228,17 @@ bool uiShowPaired(void) {
     snprintf(t, sizeof(t), "Ch %d", S.channel);
     if (l->kind >= WIDE) {
         put(7, 7, COLOR_BLACK, F18, "AP Found - Waiting for data");
+        if (S.name[0]) put(15, 34, red(), F9, S.name);  // the tag's own name (spec/06), under the title
         apLines(15, 55, 18, true);
         put(270, 55, red(), F18, t);
     } else if (l->kind == NORMAL) {
         put(7, 7, COLOR_BLACK, F18, "AP Found");
+        if (S.name[0]) put(150, 16, red(), F9, S.name);  // beside the title (cut at the edge on the narrow ones)
         apLines(10, 45, 18, false);
         put(10, 81, red(), F9, t);
     } else {
         put(7, 6, COLOR_BLACK, F9, "AP Found");
+        if (S.name[0]) put(80, 6, red(), F9, S.name);
         apLines(2, 24, 18, false);
         put(5, 60, red(), F9, t);
     }
@@ -312,6 +315,7 @@ bool uiShowDiag(void) {
     int n = 0;
     if (!begin()) return false;
     snprintf(t[n++], 28, "FW %04X, M3 %s", FW_VERSION2, l->name);
+    if (S.name[0]) snprintf(t[n++], 28, "Name: %s", S.name);
     macText(t[n++], mSelfMac, false);
     snprintf(t[n++], 28, "%d.%02d/%d.%02dV %dC", S.battery / 1000, S.battery % 1000 / 10, S.loaded / 1000, S.loaded % 1000 / 10, S.temp);
     if (!S.paired) snprintf(t[n++], 28, "Not paired");

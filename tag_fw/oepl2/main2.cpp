@@ -539,6 +539,18 @@ static void command(const struct Frame *f) {
         case 17:  // LABEL(op step args): stage or write the label block (model code, type name), write-once
             labelCommand(a, n - 11);
             break;
+        case 18:  // NAME(name): 0-20 printable ASCII, empty clears it; anything else is ignored
+            if (n - 11 <= 20) {
+                uint8_t len = n - 11, i = 0;
+                while (i < len && a[i] >= 0x20 && a[i] < 0x7F) i++;
+                if (i == len && (len ? kvPut(KV_NAME, a, len) : kvPut(KV_NAME, 0, 0))) {
+                    memcpy(S.name, a, len);
+                    S.name[len] = 0;
+                    S.nameRedraw = true;
+                    printf("name: '%s'\n", S.name);
+                }
+            }
+            break;
     }
     S.ackSeq = seq;
     S.soon = cmd == 11 || cmd == 16 || cmd == 17 ? 1 : 5;
@@ -631,6 +643,8 @@ static void storageMode(void) {
     kvPut(KV_KEY, 0, 0);
     kvPut(KV_CODE, 0, 0);  // a new code at the next start
     kvPut(KV_ICONS, 0, 0);
+    kvPut(KV_NAME, 0, 0);  // storage mode clears the tag's name too (spec/06)
+    S.name[0] = 0;
     imageForgetAll();
     memset(&keyRec, 0, sizeof(keyRec));
     memset(S.ka, 0, sizeof(S.ka));
@@ -695,6 +709,14 @@ static uint32_t runStep(void) {
 // ---- diagnostics screen -----------------------------------------------------------------------------------------
 // Shown on DIAG or three phone taps, between check-ins; then the picture comes back (or the screen the tag had without one)
 static uint32_t diagStep(uint32_t ms) {
+    if (S.nameRedraw && !S.powerSave) {  // a new name: on the status screen at once (a picture or diagnostics: later)
+        S.nameRedraw = false;
+        if (S.paired && !imageRec.id && !S.diagUntil && !S.diagPending) {
+            netRadioOff();
+            if (S.noSignal) uiShowNoAp();
+            else uiShowPaired();
+        }
+    }
     if (S.diagPending && !S.powerSave) {
         S.diagPending = false;
         netRadioOff();
@@ -764,6 +786,10 @@ static void start(void) {
     kvInit();
     boardGetOwnMac(mSelfMac);
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
+    {
+        int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06)
+        S.name[len > 0 && len <= 20 ? len : 0] = 0;
+    }
     if (!blankMac(setRec.mac)) memcpy(mSelfMac, setRec.mac, 8);
     bool setup = setupEnter();  // an empty or unknown infopage: setup mode, with its own MAC (spec/14)
     boardRandom((uint8_t *)&seed, 4);
