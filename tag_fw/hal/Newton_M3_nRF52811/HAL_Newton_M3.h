@@ -128,6 +128,18 @@ struct tagSpecs {
     uint32_t imageSize = 0;
     bool uicrValid = true;  // false: empty or unknown UICR, the tag runs without a display
     extraButtons customSetup;
+    bool custom = false;     // the display block (setup wizard, UICR 0x50) describes the display
+    uint8_t customTurns = 0; // its quarter turns from picture to display memory
+    char model[11] = "";     // the label block (UICR 0x60): model code on the label, e.g. EL075H3BRA
+    char typeName[17] = "";  //   and a short type name, e.g. M3 Lite 6.8
 };
+// OEPL2 additions to the infopage, written by the setup wizard (OEPL2_Protocol spec/14):
+//   0x50 display block (16): 'O' 'D' version crc8(4..15) | controller, driver(low 4) colours(high 4), xres(2),
+//        yres(2), hwType, geometry (b0 draw direction right, b1 mirror V, b2 mirror H, b4-5 quarter turns),
+//        x offset, y offset, MAC suffix(2)
+//   0x60 label block (32): 'O' 'L' version crc8(4..31) | model(10) typeName(16) FF FF
+#define INFO_DISPLAY_ADDR 0x50
+#define INFO_LABEL_ADDR 0x60
+#define HW_M3_CUSTOM 0xEF  // hwType reported by a display the wizard set up (no OEPL type of its own)
 
 extern tagSpecs tag;

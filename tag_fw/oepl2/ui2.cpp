@@ -61,6 +61,7 @@ static const struct Look *look(void) {
 
 uint8_t uiColors(void) {
     if (!tag.thirdColor) return 2;
+    if (tag.custom) return tag.thirdColor == 3 ? 4 : 3;
     switch (tag.solumType) {
         case STYPE_SIZE_16_BWRY:
         case STYPE_SIZE_24_BWRY:
@@ -373,11 +374,41 @@ static void bar(int x, int y, int w, int h, uint8_t color) {
     free(b);
 }
 
-bool uiShowTestCard(void) {
+// Pattern 1, rulers: along the top a tick every 10 px (longer every 50), numbered every 100; down the left the same,
+// numbered every 50. The user reads the last number at the right and bottom (the size that shows) and the first one
+// at the left and top (the offsets).
+static void rulers(int w, int h) {
+    Text t9(F9);
+    char n[8];
+    for (int x = 0; x < w; x += 10) {
+        bar(x, 0, 1, x % 50 ? 6 : 14, COLOR_BLACK);
+        if (x % 100 == 0 && x) {
+            snprintf(n, sizeof(n), "%d", x);
+            put(x - t9.width(n) / 2, 16, COLOR_BLACK, F9, n);
+        }
+    }
+    for (int y = 0; y < h; y += 10) {
+        bar(0, y, y % 50 ? 6 : 14, 1, COLOR_BLACK);
+        if (y % 50 == 0 && y) {
+            snprintf(n, sizeof(n), "%d", y);
+            put(17, y - 7, COLOR_BLACK, F9, n);
+        }
+    }
+}
+
+bool uiShowTestCard(uint8_t pattern) {
     const struct Look *l = look();
     char t[24];
     if (!begin()) return false;
     int w = epd->Xres, h = epd->Yres;
+    if (pattern == 1) {
+        rulers(w, h);
+        snprintf(t, sizeof(t), "%dx%d", w, h);
+        Text t9(F9);
+        put((w - t9.width(t)) / 2, h / 2, COLOR_BLACK, F9, t);
+        if (tag.thirdColor) bar(w / 2 - 20, h / 2 + 20, 40, 10, COLOR_RED);
+        return show();
+    }
     bool big = l->kind == BIG, small = h < 160;
     const GFXfont *f = big ? F24 : small ? F9 : F18;
     Text text(f);

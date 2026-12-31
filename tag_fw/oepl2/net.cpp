@@ -59,7 +59,8 @@ static uint32_t nextCtr(void) {
     return c;
 }
 
-bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects, uint8_t flags) {
+bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects, uint8_t flags,
+                    const char *model) {
     uint8_t n = header(0), *p = mTx + n;
     p[0] = MSG_JOIN_REQ;
     p[1] = 2;  // protocol version
@@ -68,9 +69,14 @@ bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t
     wr16(p + 5, w);
     wr16(p + 7, h);
     p[9] = colors;
-    p[10] = 1 | flags;  // bit 0: a rejects byte follows; bit 1 SETUP (spec/14)
+    p[10] = 1 | flags;  // bit 0: a rejects byte follows; bit 1 SETUP (spec/14); bit 2 MODEL: the label's model code follows
     p[11] = rejects;
-    return radioSend(mTx, n + 12);
+    uint8_t len = 12;
+    if (model && model[0]) {  // a hardware fact, sent in the clear while the tag looks for a coordinator (spec/14)
+        p[10] |= 0x04;
+        for (int i = 0; i < 10; i++) p[len++] = model[i];
+    }
+    return radioSend(mTx, n + len);
 }
 
 uint32_t netSendDiscover(void) {

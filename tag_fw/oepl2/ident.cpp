@@ -47,7 +47,7 @@ static void build(void) {
     tlv(0x01, 1, &tag.OEPLtype);
     wr16(b, FW_VERSION2);
     tlv(0x02, 2, b);
-    uint8_t turns = quarterTurns(tag.OEPLtype);
+    uint8_t turns = tag.custom ? tag.customTurns : quarterTurns(tag.OEPLtype);
     wr16(b, turns & 1 ? epd->effectiveYRes : epd->effectiveXRes);  // the picture; the lines in memory are effectiveXRes long
     wr16(b + 2, turns & 1 ? epd->effectiveXRes : epd->effectiveYRes);
     tlv(0x03, 4, b);
@@ -56,7 +56,7 @@ static void build(void) {
     static const uint8_t rgb[] = {0, 255, 255, 255, 0, 0, 0, 255, 0, 0, 255, 255, 0};  // white, black, red, yellow
     memcpy(b, rgb, sizeof(rgb));
     b[0] = uiColors();
-    if (tag.OEPLtype == 0x3C) b[8] = 255;  // the 4.2" with yellow instead of red
+    if (tag.OEPLtype == 0x3C || (tag.custom && tag.thirdColor == 2)) b[8] = 255;  // yellow instead of red
     tlv(0x05, 1 + 3 * b[0], b);
     uint8_t formats[3] = {(uint8_t)(two ? 0x0A : 0x09), 0, ZLIB_WBITS};  // raw, zlib
     tlv(0x06, 3, formats);
@@ -65,9 +65,16 @@ static void build(void) {
     tlv(0x08, sizeof(ota) - 1, ota);
     // temperature, battery voltage, REDRAW, MEASURE, STORAGE, BOOT_UPDATE and DIAG commands; button; NFC chip and content; LED
     bool boot = bootCarried();
-    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boot ? 1 << 10 : 0) | 1 << 11 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
+    wr16(b, 1 << 4 | 1 << 5 | 1 << 6 | 1 << 8 | 1 << 9 | (boot ? 1 << 10 : 0) | 1 << 11 | 1 << 12 | (boardButtons() ? 1 : 0) | (S.nfcAddr ? 1 << 1 | 1 << 7 : 0) | (tag.hasLED ? 1 << 2 : 0));
     tlv(0x0A, 2, b);
     tlv(0x0B, sizeof(name) - 1, name);
+    if (tag.model[0] || tag.typeName[0]) {  // TLV 15 MODEL: the label's model code, 0, the type name
+        uint8_t m[28], n = 0;
+        for (int i = 0; i < 10 && tag.model[i]; i++) m[n++] = tag.model[i];
+        m[n++] = 0;
+        for (int i = 0; i < 16 && tag.typeName[i]; i++) m[n++] = tag.typeName[i];
+        tlv(0x15, n, m);
+    }
     wr32(b, sfSize());
     tlv(0x0C, 4, b);
     if (boot) {  // bootloader: state, version carried, result of the last BOOT_UPDATE

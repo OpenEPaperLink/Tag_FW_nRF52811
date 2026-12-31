@@ -2,6 +2,7 @@
 
 #include "wdt.h"
 #include "HAL_Newton_M3.h"
+#include "tagtype_db.h"
 #include "../src/epd_driver/epd_interface.h"
 
 #include "../../../shared/oepl-definitions.h"
@@ -23,6 +24,20 @@ bool isValidNRF52811Pin(uint8_t pin) {
 static const uint8_t *sUicr;  // setup mode: a staged infopage in place of the UICR (NULL: the UICR)
 void uicrOverride(const uint8_t *b) { sUicr = b; }
 
+uint8_t infoCrc8(uint8_t addr, uint8_t len) {  // CRC-8 (poly 0x07, init 0) of infopage bytes
+    uint8_t c = 0;
+    for (uint8_t i = 0; i < len; i++) {
+        c ^= getUICRByte(addr + i);
+        for (int b = 0; b < 8; b++) c = c & 0x80 ? (c << 1) ^ 0x07 : c << 1;
+    }
+    return c;
+}
+
+static bool blockValid(uint8_t addr, char kind, uint8_t len) {
+    return getUICRByte(addr) == 'O' && getUICRByte(addr + 1) == kind && getUICRByte(addr + 2) == 1 &&
+           getUICRByte(addr + 3) == infoCrc8(addr + 4, len - 4);
+}
+
 uint8_t getUICRByte(uint8_t offset) {
     if (sUicr) return sUicr[offset & 0x7F];
     // the nRF accesses registers and data in 32-bit words. We'll need to do some quick maffs to get individual bytes
@@ -31,6 +46,20 @@ uint8_t getUICRByte(uint8_t offset) {
     offset *= 8;
     reg >>= offset;
     return (reg & 0xFF);
+}
+
+void readLabelBlock(void) {  // the model code and type name (UICR 0x60), when there is a valid label block
+    memset(tag.model, 0, sizeof(tag.model));
+    memset(tag.typeName, 0, sizeof(tag.typeName));
+    if (!blockValid(INFO_LABEL_ADDR, 'L', 32)) return;
+    for (int i = 0; i < 10; i++) {
+        uint8_t c = getUICRByte(INFO_LABEL_ADDR + 4 + i);
+        tag.model[i] = c >= 0x20 && c < 0x7F ? c : 0;
+    }
+    for (int i = 0; i < 16; i++) {
+        uint8_t c = getUICRByte(INFO_LABEL_ADDR + 14 + i);
+        tag.typeName[i] = c >= 0x20 && c < 0x7F ? c : 0;
+    }
 }
 
 void identifyTagInfo() {
@@ -103,6 +132,18 @@ void identifyTagInfo() {
     capabilities[1] = getUICRByte(0x13);
     tag.solumType = getUICRByte(0x16);
     tag.thirdColor = getUICRByte(0x0A);
+    readLabelBlock();
+    const uint8_t D = INFO_DISPLAY_ADDR;
+    uint8_t driver = 0;
+    tag.custom = blockValid(D, 'D', 16);
+    if (tag.custom) {  // the setup wizard's display settings take the place of the stock ones
+        controllerType = getUICRByte(D + 4);
+        driver = getUICRByte(D + 5) & 0x0F;
+        tag.thirdColor = getUICRByte(D + 5) >> 4;
+        epdXRes = getUICRByte(D + 6) | getUICRByte(D + 7) << 8;
+        epdYRes = getUICRByte(D + 8) | getUICRByte(D + 9) << 8;
+        printf("display block: controller %02X driver %d, %ux%u, colours %d\n", controllerType, driver, epdXRes, epdYRes, tag.thirdColor);
+    }
 
 
     //Start of CustomSetup
@@ -155,7 +196,17 @@ void identifyTagInfo() {
 
     //end of CustomSetupm
 
-    switch (controllerType) {
+    switch (driver) {  // forced by the display block; 0: by the controller byte, as before
+        case 1: epd = new unissd; break;
+        case 2: epd = new dualssd; break;
+        case 3: epd = new epdvar29; break;
+        case 4: epd = new epdvar43; break;
+        case 5: epd = new uc8159; break;
+        case 6: epd = new uc8179; break;
+        case 7: epd = new uc8159_var; break;
+        case 8: epd = new epdvarbwry; break;
+    }
+    if (!epd) switch (controllerType) {
         case 0x0A:
         case 0x0F:
         case 0x12:
@@ -412,6 +463,20 @@ void identifyTagInfo() {
             break;
     }
 
+    if (tag.custom && tag.uicrValid) {
+        uint8_t g = getUICRByte(D + 11);
+        uint16_t sfx = getUICRByte(D + 14) | getUICRByte(D + 15) << 8;
+        tag.OEPLtype = getUICRByte(D + 10);
+        if (sfx != 0xFFFF) tag.macSuffix = sfx;
+        epd->drawDirectionRight = g & 1;
+        epd->epdMirrorV = g & 2;
+        epd->epdMirrorH = g & 4;
+        tag.customTurns = (g >> 4) & 3;
+        epd->XOffset = getUICRByte(D + 12);
+        epd->YOffset = getUICRByte(D + 13);
+        epd->effectiveXRes = epdXRes;
+        epd->effectiveYRes = epdYRes;
+    }
     if (epd->drawDirectionRight) {
         epd->effectiveXRes = epdYRes;
         epd->effectiveYRes = epdXRes;

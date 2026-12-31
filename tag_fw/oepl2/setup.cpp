@@ -26,7 +26,14 @@ struct SetupRec {
 static bool sActive;
 static struct SetupRec sRec;
 static uint8_t sStaged[128];  // the infopage being built (UICR CUSTOMER[0..31])
-static bool sStagedAny;
+static bool sStagedAny, sStagedInit;
+static uint8_t sCard;         // TEST_CARD pattern: 0 the card, 1 rulers
+
+static void stagedInit(void) {
+    if (sStagedInit) return;
+    memset(sStaged, 0xFF, sizeof(sStaged));
+    sStagedInit = true;
+}
 static uint8_t sOp, sStep, sState = SETUP_DONE, sProgress, sErr;
 static bool sNews;
 static uint8_t sPending;  // an op whose work runs after the check-in (drawing, writing, reboot)
@@ -51,7 +58,9 @@ bool setupEnter(void) {
     }
     if (!have && kvGet(KV_KEY, &sRec, 1)) return false;
 #else
-    if (!have && tag.uicrValid) return false;
+    // setup mode: an empty or unknown infopage, or a valid one of a type this firmware does not know
+    // (no OEPL type) without the wizard's display block
+    if (!have && tag.uicrValid && (tag.OEPLtype || tag.custom)) return false;
 #endif
     if (!have) {  // a new session: a key or code from before belongs to another MAC
         kvPut(KV_KEY, 0, 0);
@@ -63,7 +72,7 @@ bool setupEnter(void) {
     }
     sActive = true;
     memcpy(mSelfMac, sRec.mac, 8);
-    memset(sStaged, 0xFF, sizeof(sStaged));
+    stagedInit();
     if (sRec.phase == PHASE_SELFTEST) sPending = SETUP_OP_INFO_SELFTEST;  // drawn after the first answered check-in
     printf("setup mode, MAC %02X%02X%02X%02X%02X%02X%02X%02X%s\n", mSelfMac[7], mSelfMac[6], mSelfMac[5], mSelfMac[4],
            mSelfMac[3], mSelfMac[2], mSelfMac[1], mSelfMac[0], sRec.phase == PHASE_SELFTEST ? ", self-test" : "");
@@ -103,33 +112,33 @@ static void useInfo(const uint8_t *b) {
 
 // A word staged as erased (FFFFFFFF) is one the template doesn't know: it stays as it is. The others are written
 // where the UICR is erased, or must already hold the value.
-static uint8_t commit(void) {
-    for (int i = 0; i < 32; i++) {
+static uint8_t commit(int from = 0, int to = 32) {  // words [from, to) of CUSTOMER
+    for (int i = from; i < to; i++) {
         uint32_t want, cur = NRF_UICR->CUSTOMER[i];
         memcpy(&want, sStaged + i * 4, 4);
         if (want != 0xFFFFFFFF && cur != want && cur != 0xFFFFFFFF) return SETUP_E_NOT_BLANK;  // erase it with a programmer
     }
     NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
     while (!NRF_NVMC->READY);
-    for (int i = 0; i < 32; i++) {
+    for (int i = from; i < to; i++) {
         uint32_t want;
         memcpy(&want, sStaged + i * 4, 4);
         if (want == 0xFFFFFFFF || NRF_UICR->CUSTOMER[i] == want) continue;  // not ours, or already right
         NRF_UICR->CUSTOMER[i] = want;
         while (!NRF_NVMC->READY);
     }
-    for (int i = 0; i < 2; i++) {  // the reset pin as Solum sets it: P0.21, connected (both registers the same)
+    for (int i = 0; i < 2 && from == 0; i++) {  // the reset pin as Solum sets it: P0.21, connected (both registers the same)
         if (NRF_UICR->PSELRESET[i] != 0xFFFFFFFF) continue;
         NRF_UICR->PSELRESET[i] = PSELRESET_STOCK;
         while (!NRF_NVMC->READY);
     }
-    if (approtectNew() && NRF_UICR->APPROTECT == 0xFFFFFFFF) {  // leave debug access open (user decision)
+    if (from == 0 && approtectNew() && NRF_UICR->APPROTECT == 0xFFFFFFFF) {  // leave debug access open (user decision)
         NRF_UICR->APPROTECT = APPROTECT_HW_DISABLED;
         while (!NRF_NVMC->READY);
     }
     NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;
     while (!NRF_NVMC->READY);
-    for (int i = 0; i < 32; i++) {
+    for (int i = from; i < to; i++) {
         uint32_t want;
         memcpy(&want, sStaged + i * 4, 4);
         if (want != 0xFFFFFFFF && NRF_UICR->CUSTOMER[i] != want) return SETUP_E_WRITE;
@@ -166,6 +175,7 @@ void setupCommand(const uint8_t *a, uint8_t n) {
             }
             break;
         case SETUP_OP_TEST_CARD:
+            sCard = n >= 1 ? a[0] : 0;
             if (!sStagedAny && !tag.uicrValid) {
                 report(op, step, SETUP_FAILED, SETUP_E_NOT_STAGED);
                 return;
@@ -184,7 +194,7 @@ void setupCommand(const uint8_t *a, uint8_t n) {
 }
 
 static void card(uint8_t op) {
-    bool ok = uiShowTestCard();
+    bool ok = uiShowTestCard(sCard);
     report(op, sStep, ok ? SETUP_DONE : SETUP_FAILED, ok ? SETUP_E_NONE : SETUP_E_DISPLAY);
 }
 
@@ -240,7 +250,7 @@ void setupRun(void) {
 }
 
 uint8_t *setupTlv(uint8_t *p) {
-    if (!sActive || !sNews) return p;
+    if (!sNews) return p;
     *p++ = 0x0B;
     *p++ = 5;
     *p++ = sOp;
@@ -262,4 +272,43 @@ void setupBlink(void) {
         delay(3);
         for (uint8_t pin = 16; pin <= 18; pin++) digitalWrite(pin, tag.ledInverted ? LOW : HIGH);
     }
+}
+
+// Command 17 LABEL (op step args), in normal operation: the label block only (UICR 0x60-0x7F, write-once). INFO_STAGE
+// with an offset in it, then INFO_COMMIT with the CRC-32 of the whole staged copy; a new identify reports the model.
+void labelCommand(const uint8_t *a, uint8_t n) {
+    if (n < 2) return;
+    stagedInit();
+    uint8_t op = a[0], step = a[1];
+    a += 2, n -= 2;
+    if (op == SETUP_OP_INFO_STAGE) {
+        if (n < 2 || a[0] < INFO_LABEL_ADDR || a[0] + n - 1 > (int)sizeof(sStaged)) {
+            report(op, step, SETUP_FAILED, SETUP_E_ARGS);
+            return;
+        }
+        memcpy(sStaged + a[0], a + 1, n - 1);
+        report(op, step, SETUP_DONE, SETUP_E_NONE);
+        return;
+    }
+    if (op != SETUP_OP_INFO_COMMIT || n < 4) {
+        report(op, step, SETUP_FAILED, op == SETUP_OP_INFO_COMMIT ? SETUP_E_ARGS : SETUP_E_UNKNOWN_OP);
+        return;
+    }
+    uint32_t want, crc = ~uzlib_crc32(sStaged, sizeof(sStaged), 0xFFFFFFFF);
+    memcpy(&want, a, 4);
+    if (crc != want) {
+        report(op, step, SETUP_FAILED, SETUP_E_CRC);
+        return;
+    }
+    if (S.supply != SUPPLY_OK) {  // the same limit as a firmware update
+        report(op, step, SETUP_FAILED, SETUP_E_BATTERY);
+        return;
+    }
+    netRadioOff();
+    uint8_t e = commit(INFO_LABEL_ADDR / 4, 32);
+    if (!e) {
+        readLabelBlock();  // the display stays as it is
+        S.identPending = true;
+    }
+    report(op, step, e ? SETUP_FAILED : SETUP_DONE, e);
 }

@@ -216,7 +216,7 @@ static int joinAttempt(uint8_t ch) {
     struct Frame f;
     netRadioOn(ch);
     netSendJoinReq(setupActive() ? 0 : tag.OEPLtype, FW_VERSION2, epd->Xres, epd->Yres, uiColors(), S.joinRejects,
-                   setupActive() ? JOIN_FLAG_SETUP : 0);
+                   setupActive() ? JOIN_FLAG_SETUP : 0, tag.model);
     uint32_t t = millis();
     while (netReceive(&f, t, 30)) {
         if (f.type == MSG_JOIN_WAIT) {
@@ -534,9 +534,12 @@ static void command(const struct Frame *f) {
         case 16:  // SETUP(op step args): a tag in setup mode only; the work follows this check-in (setupRun)
             setupCommand(a, n - 11);
             break;
+        case 17:  // LABEL(op step args): stage or write the label block (model code, type name), write-once
+            labelCommand(a, n - 11);
+            break;
     }
     S.ackSeq = seq;
-    S.soon = cmd == 11 || cmd == 16 ? 1 : 5;
+    S.soon = cmd == 11 || cmd == 16 || cmd == 17 ? 1 : 5;
 }
 
 static bool checkin(void) {

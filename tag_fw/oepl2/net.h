@@ -25,7 +25,8 @@ extern uint32_t netRxForged;
 
 void netRadioOn(uint8_t channel);
 void netRadioOff(void);
-bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects, uint8_t flags);
+bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects, uint8_t flags,
+                    const char *model);
 uint32_t netSendDiscover(void);
 // seals into the transmit buffer; returns the counter used
 uint32_t netSeal(uint8_t type, const uint8_t *dst, const uint8_t *key, uint8_t keyId, const uint8_t *body, uint8_t len, uint8_t *ackToken);
