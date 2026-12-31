@@ -6,7 +6,8 @@
 // back. The other pages must never be half old and half new while page 0 can jump into them. So, when more than page 0
 // differs:
 //   1. page 0 becomes a stub: a copy of this firmware's vector table, so a reset starts the firmware directly (firmware
-//      updates can't be applied in that state; TLV 13 says "update possible" and another BOOT_UPDATE finishes the job);
+//      updates can't be applied in that state, and are refused; TLV 13 says "unfinished" and another BOOT_UPDATE
+//      finishes the job);
 //   2. pages 1-3 are written and verified, those that differ;
 //   3. page 0 gets the new bootloader's first page, last, and is verified.
 // When only page 0 differs, only step 3. Every page is erased and written with interrupts off and the radio off.
@@ -42,12 +43,12 @@ extern "C" const uint8_t bootImg[], bootImgEnd[];
 uint8_t bootLast = 0xFF;  // lastResult of the last BOOT_UPDATE since the start, FF: none
 uint8_t bootHalt;         // BOOT_TEST builds: stop the update at 1 (stub written), 2 (page 1 written), 3 (page 0 erased)
 
-// BOOT_TEST: wait there for the power to be cut (2 minutes at most, then a reset): the state a power loss leaves
+// BOOT_TEST: wait there for the power to be cut (10 minutes at most, then a reset): the state a power loss leaves
 static void halt(uint8_t at) {
 #ifdef BOOT_TEST
     if (bootHalt != at) return;
     if (at != 3) printf("boot: HALT %d: cut the power now\n", at);  // 3: said before the erase, interrupts are off now
-    for (uint32_t i = 0; i < 1200; i++) {
+    for (uint32_t i = 0; i < 6000; i++) {  // 10 minutes
         wdt30s();
         for (volatile uint32_t d = 0; d < 640000; d++);  // ~100 ms, interrupts may be off
         if (at != 3 && i % 50 == 49) printf("boot: still halted (%lu)\n", i / 50 + 1);  // a cut that wasn't one
@@ -96,7 +97,8 @@ uint8_t bootState(void) {
     bool same = true;
     for (uint32_t p = 0; p < BOOT_PAGES; p++) same &= pageIs(p, false);
     if (same) return BOOT_CURRENT;
-    if (pageIs(0, true) || crcRegion() == CRC_OEPL1) return BOOT_POSSIBLE;  // stub: an update that did not finish
+    if (pageIs(0, true)) return BOOT_UNFINISHED;  // the stub: an update that did not finish, no bootloader to apply firmware
+    if (crcRegion() == CRC_OEPL1) return BOOT_POSSIBLE;
     return BOOT_UNKNOWN;
 }
 

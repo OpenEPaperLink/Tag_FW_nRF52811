@@ -38,6 +38,7 @@ uint8_t otaCheck(uint32_t size, bool force) {
     uint32_t v[2];
     uint8_t *b, result = OTA_BAD;
     size_t build = strrchr(fwMarker, '/') - fwMarker;  // length up to the version
+    if (bootState() == BOOT_UNFINISHED) return OTA_NO_BOOTLOADER;  // nothing would apply it, and it would stay staged
     sfRead(SF_STAGE, v, 8);
     if (size < 8192 || size > APP_MAX || (v[0] & 3) || v[0] <= 0x20000000 || v[0] > 0x20006000 || !(v[1] & 1) || v[1] < APP_BASE || v[1] >= APP_BASE + size) return OTA_BAD;
     b = (uint8_t *)malloc(1024 + 64);

@@ -842,6 +842,7 @@ void wakeTest(void);
 #endif
 
 void setup() {
+    SCB->VTOR = APP_BASE;  // this firmware's interrupts, whatever page 0 holds (the stub, or a bootloader just written)
     wdt30s();
 #ifndef QUIET
     Serial.begin(115200);
