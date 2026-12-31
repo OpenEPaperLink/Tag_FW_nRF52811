@@ -82,13 +82,13 @@ static void build(void) {
         tlv(0x16, 1 + strlen(S.name), nm);
     }
     if (setupActive()) {  // TLV 14 SETUP_REPORT (spec/14): the infopage as it is, not as staged
-        uint8_t r[2 + 32 + 3], used = 0;
+        uint8_t r[2 + 32 + 3 + 16], used = 0;
         r[0] = 0x01, r[1] = 32;  // STOCK: the factory part, 0x00-0x1F
         for (int i = 0; i < 32; i++) r[2 + i] = ((const volatile uint8_t *)NRF_UICR->CUSTOMER)[i];
         for (int i = 0; i < 128; i++)  // USED: bit n = the 16 bytes at n*16 are not all erased
             if (((const volatile uint8_t *)NRF_UICR->CUSTOMER)[i] != 0xFF) used |= 1 << (i / 16);
         r[34] = 0x02, r[35] = 1, r[36] = used;
-        tlv(0x14, sizeof(r), r);
+        tlv(0x14, 37 + setupReport(r + 37), r);  // + PROBE's BUSY, the flash and NFC chips
     }
     wr32(b, sfSize());
     tlv(0x0C, 4, b);

@@ -8,12 +8,14 @@
 
 #include "../../common/uzlib/src/uzlib.h"
 #include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "../hal/Newton_M3_nRF52811/epd_spi.h"
 #include "../hal/Newton_M3_nRF52811/tagtype_db.h"
 #include "../src/epd_driver/epd_interface.h"
 #include "app.h"
 #include "board.h"
 #include "net.h"
 #include "setup.h"
+#include "spiflash.h"
 #include "store.h"
 
 #define KV_SETUP 7
@@ -39,6 +41,8 @@ static bool sNews;
 static uint8_t sPending;  // an op whose work runs after the check-in (drawing, writing, reboot)
 static bool sAckFirst;    // a reboot op: wait for the check-in that acknowledges the command first
 static uint32_t sBlinkAt;
+static uint8_t sBusy[5];   // PROBE: pull-up level | pull-down level << 1, level after reset, settled level, ms(2)
+static bool sProbed;
 
 bool setupActive(void) { return sActive; }
 
@@ -181,6 +185,7 @@ void setupCommand(const uint8_t *a, uint8_t n) {
                 return;
             }
             break;
+        case SETUP_OP_PROBE:
         case SETUP_OP_INFO_SELFTEST:
         case SETUP_OP_ABORT:
             break;
@@ -191,6 +196,48 @@ void setupCommand(const uint8_t *a, uint8_t n) {
     sPending = op;
     sAckFirst = (op == SETUP_OP_INFO_SELFTEST && sRec.phase == PHASE_RUN) || op == SETUP_OP_ABORT;
     report(op, step, SETUP_BUSY, SETUP_E_NONE);  // the work runs after this check-in (setupRun)
+}
+
+// PROBE (spec/14): the display's BUSY line. Read with the pull-up and with the pull-down: a line that follows both
+// floats (no panel, or none answering). Then a reset pulse, and for a second the level BUSY starts at, the level it
+// settles at and when it last changed. SSD16xx controllers idle low (busy high), UC ones idle high (busy low).
+static void probe(void) {
+    epdConfigGPIO(true);
+    delay(30);
+    pinMode(EPD_BUSY, INPUT_PULLUP);
+    delay(2);
+    uint8_t pu = digitalRead(EPD_BUSY);
+    pinMode(EPD_BUSY, INPUT_PULLDOWN);
+    delay(2);
+    uint8_t pd = digitalRead(EPD_BUSY);
+    pinMode(EPD_BUSY, INPUT);
+    digitalWrite(EPD_RST, LOW);
+    delay(10);
+    digitalWrite(EPD_RST, HIGH);
+    uint32_t t0 = millis(), changed = 0;
+    delayMicroseconds(100);
+    uint8_t first = digitalRead(EPD_BUSY), last = first;
+    while (millis() - t0 < 1000) {
+        uint8_t b = digitalRead(EPD_BUSY);
+        if (b != last) last = b, changed = millis() - t0;
+    }
+    epdConfigGPIO(false);
+    sBusy[0] = pu | pd << 1, sBusy[1] = first, sBusy[2] = last, sBusy[3] = changed & 0xFF, sBusy[4] = changed >> 8;
+    sProbed = true;
+    printf("probe: BUSY pull-up %d pull-down %d, after reset %d, settled %d after %lu ms\n", pu, pd, first, last, changed);
+}
+
+uint8_t setupReport(uint8_t *p) {  // 03 BUSY (after PROBE), 04 HW: flash id(3) flash KB(2) nfc
+    uint8_t *s = p;
+    if (sProbed) {
+        *p++ = 0x03, *p++ = 5;
+        memcpy(p, sBusy, 5);
+        p += 5;
+    }
+    uint32_t id = sfId(), kb = sfSize() / 1024;
+    *p++ = 0x04, *p++ = 6;
+    *p++ = id >> 16, *p++ = id >> 8, *p++ = id, *p++ = kb, *p++ = kb >> 8, *p++ = S.nfcAddr;
+    return p - s;
 }
 
 static void card(uint8_t op) {
@@ -207,6 +254,12 @@ void setupRun(void) {
     }
     sPending = 0;
     switch (op) {
+        case SETUP_OP_PROBE:
+            netRadioOff();
+            probe();
+            S.identPending = true;  // the results go in identify TLV 14
+            report(op, sStep, SETUP_DONE, SETUP_E_NONE);
+            return;
         case SETUP_OP_TEST_CARD:
             if (sStagedAny) useInfo(sStaged);
             if (!tag.uicrValid) {
