@@ -96,6 +96,8 @@ static void useInfo(const uint8_t *b) {
     uicrOverride(b);
     identifyTagInfo();
     uicrOverride(nullptr);
+    S.epdOff = !tag.uicrValid;  // start() gave the display up on the empty infopage: a new one is a new chance
+    S.epdFails = 0;
 }
 
 // A word staged as erased (FFFFFFFF) is one the template doesn't know: it stays as it is. The others are written
@@ -175,6 +177,11 @@ void setupCommand(const uint8_t *a, uint8_t n) {
     report(op, step, SETUP_BUSY, SETUP_E_NONE);  // the work runs after this check-in (setupRun)
 }
 
+static void card(uint8_t op) {
+    bool ok = uiShowTestCard();
+    report(op, sStep, ok ? SETUP_DONE : SETUP_FAILED, ok ? SETUP_E_NONE : SETUP_E_DISPLAY);
+}
+
 void setupRun(void) {
     uint8_t op = sPending;
     if (!op) return;
@@ -191,7 +198,7 @@ void setupRun(void) {
                 return;
             }
             netRadioOff();
-            report(op, sStep, uiShowTestCard() ? SETUP_DONE : SETUP_FAILED, S.epdFault ? SETUP_E_DISPLAY : SETUP_E_NONE);
+            card(op);
             return;
         case SETUP_OP_INFO_COMMIT:
             netRadioOff();
@@ -211,7 +218,7 @@ void setupRun(void) {
                 return;
             }
             netRadioOff();
-            report(op, sStep, uiShowTestCard() ? SETUP_DONE : SETUP_FAILED, S.epdFault ? SETUP_E_DISPLAY : SETUP_E_NONE);
+            card(op);
             return;
         case SETUP_OP_ABORT:  // leave setup mode: the session goes, a normal start follows
             kvPut(KV_KEY, 0, 0);
