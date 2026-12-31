@@ -374,25 +374,36 @@ static void bar(int x, int y, int w, int h, uint8_t color) {
     free(b);
 }
 
-// Pattern 1, rulers: along the top and down the left a tick every 10 px, longer and numbered every 50. The user reads
-// the last number at the right and bottom and counts the short ticks after it (the size that shows), and the first
-// number at the left and top (the offsets).
+// Pattern 1, rulers: along the top and down the left a tick every 10 px, longer every 50, numbered every 100. Each
+// ruler is one bitmap (the draw list has 24 items). The user reads the last number at the right and bottom and counts
+// the short ticks after it (the size that shows), and the first number at the left and top (the offsets).
+static void ruler(int len, bool across) {
+    int w = across ? len : 14, h = across ? 14 : len, wb = (w + 7) / 8;
+    uint8_t *b = (uint8_t *)calloc(4 + wb * h, 1);
+    if (!b) return;
+    ((uint16_t *)b)[0] = w;
+    ((uint16_t *)b)[1] = h;
+    for (int p = 0; p < len; p += 10)
+        for (int d = 0; d < (p % 50 ? 6 : 14); d++) {
+            int x = across ? p : d, y = across ? d : p;
+            b[4 + y * wb + x / 8] |= 0x80 >> (x % 8);
+        }
+    addBufferedImage(0, 0, COLOR_BLACK, rotation::ROTATE_0, b, false);
+    free(b);
+}
+
 static void rulers(int w, int h) {
     Text t9(F9);
     char n[8];
-    for (int x = 0; x < w; x += 10) {
-        bar(x, 0, 1, x % 50 ? 6 : 14, COLOR_BLACK);
-        if (x % 50 == 0 && x) {
-            snprintf(n, sizeof(n), "%d", x);
-            put(x - t9.width(n) / 2, 16, COLOR_BLACK, F9, n);
-        }
+    ruler(w, true);
+    ruler(h, false);
+    for (int x = 100; x < w; x += 100) {
+        snprintf(n, sizeof(n), "%d", x);
+        put(x - t9.width(n) / 2, 16, COLOR_BLACK, F9, n);
     }
-    for (int y = 0; y < h; y += 10) {
-        bar(0, y, y % 50 ? 6 : 14, 1, COLOR_BLACK);
-        if (y % 50 == 0 && y) {
-            snprintf(n, sizeof(n), "%d", y);
-            put(17, y - 7, COLOR_BLACK, F9, n);
-        }
+    for (int y = 100; y < h; y += 100) {
+        snprintf(n, sizeof(n), "%d", y);
+        put(17, y - 7, COLOR_BLACK, F9, n);
     }
 }
 
