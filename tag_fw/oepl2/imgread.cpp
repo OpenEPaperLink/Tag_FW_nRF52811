@@ -15,6 +15,9 @@ struct Unpack {
     struct uzlib_uncomp ctx;  // first: the callback gets a pointer to it
     uint32_t inPos, outPos;   // compressed bytes read, unpacked bytes delivered
     uint8_t in[128], dict[1 << ZLIB_WBITS];
+    uint32_t lastAt;  // the last line delivered: a driver that renders a line once per colour (BWRY: three times)
+    uint16_t lastLen; // asks for the same line again, which otherwise unpacked the image again from its start
+    uint8_t last[128];
 };
 static struct Unpack *mS[2];
 static bool mError;
@@ -37,6 +40,7 @@ static bool restart(struct Unpack *s) {
     memset(&s->ctx, 0, sizeof(s->ctx));
     s->inPos = 4;  // behind the unpacked length
     s->outPos = 0;
+    s->lastLen = 0;
     s->ctx.source_read_cb = refill;
     int bits = uzlib_zlib_parse_header(&s->ctx);  // log2 of the window - 8
     if (bits < 0 || bits > ZLIB_WBITS - 8) return false;
@@ -94,6 +98,10 @@ static void readPixels(uint32_t at, uint8_t *dst, uint32_t len) {
         memset(dst, 0, len);
         return;
     }
+    if (at == s->lastAt && len <= s->lastLen) {
+        memcpy(dst, s->last, len);
+        return;
+    }
     if (at < s->outPos) mError = !restart(s);  // the image is drawn once more
     while (!mError && s->outPos < at) {
         uint32_t n = at - s->outPos < sizeof(skip) ? at - s->outPos : sizeof(skip);
@@ -101,6 +109,10 @@ static void readPixels(uint32_t at, uint8_t *dst, uint32_t len) {
         wdt30s();
     }
     if (!mError) mError = !unpack(s, dst, len);
+    if (!mError && len <= sizeof(s->last)) {
+        memcpy(s->last, dst, len);
+        s->lastAt = at, s->lastLen = len;
+    }
     if (mError) {
         printf("img: does not unpack at %lu\n", at);
         memset(dst, 0, len);

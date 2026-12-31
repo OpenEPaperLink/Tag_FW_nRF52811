@@ -84,6 +84,7 @@ void getTemperature();
 
 class epdInterface {
    public:
+    virtual ~epdInterface() {}  // the setup wizard and identifyTagInfo() delete a driver through this pointer
     virtual void epdSetup() = 0;
     virtual void epdEnterSleep() = 0;
     virtual void draw() = 0;

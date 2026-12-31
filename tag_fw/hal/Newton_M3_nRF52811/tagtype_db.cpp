@@ -215,7 +215,11 @@ void identifyTagInfo() {
         case 6: epd = new uc8179; break;
         case 7: epd = new uc8159_var; break;
         case 8: epd = new epdvarbwry; break;
-        case 9: epd = new dualucbwry; break;  // the 5.8" BWRY strip with two controllers (PR #23)
+        case 9:  // the 5.8" BWRY strip with two controllers (PR #23): its driver sends 2 x 396 columns, so only that
+                 // size, not drawn sideways (else it reads past its line buffers): no display otherwise
+            epd = new dualucbwry;
+            if (epdXRes != 792 || epdYRes != 272 || (getUICRByte(D + 11) & 1)) tag.uicrValid = false;
+            break;
     }
     if (!epd) switch (controllerType) {
         case 0x0A:
@@ -252,6 +256,7 @@ void identifyTagInfo() {
             break;
         case 0x1B:  // placeholder, see STYPE_SIZE_058_BWRY
             epd = new dualucbwry;
+            if (epdXRes != 792 || epdYRes != 272) tag.uicrValid = false;  // see driver 9
             break;
         default:
             tag.uicrValid = false;

@@ -241,8 +241,8 @@ bool unissd::epdWriteFastData() {
         uint16_t y = this->YOffset + i;
         uint16_t ry = this->epdMirrorV ? y : (this->YOffset + this->effectiveYRes - 1 - i);
         memset(nbw, 0, wb * 2);
-        drawItem::renderDrawLine(nbw, y, 0);
-        drawItem::renderDrawLine(nred, y, 1);
+        drawItem::renderDrawLine(nbw, i, 0);  // image row i; y (with YOffset) is the RAM row
+        drawItem::renderDrawLine(nred, i, 1);
         if (this->epdMirrorH) {
             drawItem::reverseBytes(nbw, wb);
             drawItem::reverseBytes(nred, wb);
@@ -393,7 +393,9 @@ void unissd::epdWriteDisplayData() {
         markData();
         epdSelect();
 
-        for (uint16_t curY = 0 + epd->YOffset; curY < (epd->effectiveYRes + epd->YOffset); curY += 2) {
+        // image rows from 0: the controller's RAM window already starts at YOffset (with it here too, the offset
+        // cancelled out and the last rows came from past the image)
+        for (uint16_t curY = 0; curY < epd->effectiveYRes; curY += 2) {
             wdt60s();
             // Get 'even' screen line
             buf[0] = (uint8_t *)calloc(epd->effectiveXRes / 8, 1);
