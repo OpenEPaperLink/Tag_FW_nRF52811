@@ -215,6 +215,7 @@ void identifyTagInfo() {
         case 6: epd = new uc8179; break;
         case 7: epd = new uc8159_var; break;
         case 8: epd = new epdvarbwry; break;
+        case 9: epd = new dualucbwry; break;  // the 5.8" BWRY strip with two controllers (PR #23)
     }
     if (!epd) switch (controllerType) {
         case 0x0A:

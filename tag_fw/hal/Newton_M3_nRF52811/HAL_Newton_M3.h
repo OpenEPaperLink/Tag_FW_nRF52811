@@ -134,7 +134,8 @@ struct tagSpecs {
     char typeName[17] = "";  //   and a short type name, e.g. M3 Lite 6.8
 };
 // OEPL2 additions to the infopage, written by the setup wizard (OEPL2_Protocol spec/14):
-//   0x50 display block (16): 'O' 'D' version crc8(4..15) | controller, driver(low 4) colours(high 4), xres(2),
+//   0x50 display block (16): 'O' 'D' version crc8(4..15) | controller, driver(low 4: 1 unissd, 2 dualssd, 3 uc8151,
+//        4 uc var43, 5 uc8159, 6 uc8179, 7 uc8159 var, 8 bwry, 9 dual uc bwry) colours(high 4), xres(2),
 //        yres(2), hwType, geometry (b0 draw direction right, b1 mirror V, b2 mirror H, b4-5 quarter turns),
 //        x offset, y offset, MAC suffix(2)
 //   0x60 label block (32): 'O' 'L' version crc8(4..31) | model(10) typeName(16) FF FF
