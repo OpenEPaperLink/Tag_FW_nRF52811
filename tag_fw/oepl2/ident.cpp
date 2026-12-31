@@ -76,7 +76,11 @@ static void build(void) {
         for (int i = 0; i < 16 && tag.typeName[i]; i++) m[n++] = tag.typeName[i];
         tlv(0x15, n, m);
     }
-    if (S.name[0] && !setupActive()) tlv(0x16, strlen(S.name), S.name);  // TLV 16 NAME (encrypted, as all of identify)
+    if (!setupActive()) {  // TLV 16 NAME: the most it keeps, its name (encrypted, as all of identify)
+        uint8_t nm[21] = {20};
+        memcpy(nm + 1, S.name, strlen(S.name));
+        tlv(0x16, 1 + strlen(S.name), nm);
+    }
     if (setupActive()) {  // TLV 14 SETUP_REPORT (spec/14): the infopage as it is, not as staged
         uint8_t r[2 + 32 + 3], used = 0;
         r[0] = 0x01, r[1] = 32;  // STOCK: the factory part, 0x00-0x1F
