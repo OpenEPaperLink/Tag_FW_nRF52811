@@ -2,7 +2,7 @@
 
 ## OEPL2
 
-### 0230 (not released yet)
+### 0230
 - Diagnostics screen (command 15 DIAG, feature bit 11): firmware, MAC, battery, signal both ways, AP and channel, last reset
   reason, uptime; also when a phone touches the tag three times within a minute. The picture comes back after a minute
 - The long-term sleep screen (no network for too long) is drawn again every day instead of every week

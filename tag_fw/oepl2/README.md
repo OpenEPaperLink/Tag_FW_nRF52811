@@ -7,7 +7,7 @@ Tag firmware for the OEPL2 protocol. It uses the display drivers, fonts and tag 
 
     export PATH=$PATH:<gcc-arm-none-eabi>/bin
     make -C tag_bootloader                         # boot.bin, at 0x0000, at most 16 KB
-    make -C tag_fw/oepl2 -j8 V=022F B=build022F    # fw.bin, linked at 0x4000; LOG=1 for a debug build with the UART log
+    make -C tag_fw/oepl2 -j8 V=0230 B=build0230    # fw.bin, linked at 0x4000; LOG=1 for a debug build with the UART log
 
 Clone with `--recurse-submodules`: without `common` and `shared` it does not build.
 `V` is the version (4 hex digits; the default is the last published one). **Builds have no log** unless you add `LOG=1`:

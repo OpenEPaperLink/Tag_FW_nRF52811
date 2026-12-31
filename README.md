@@ -37,7 +37,7 @@ There is one firmware file for all M3 tags: it reads the tag's type and display 
 |---|---|
 | 4.3" black/white/red (522x152) | tested |
 | 2.2" black/white/red (296x160) | tested |
-| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 022F itself not tried on it yet |
+| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0230 itself not tried on it yet |
 | other M3 sizes the OEPL1 firmware knows (1.3" to 11.6") | the drivers are the same, but **OEPL2 was never tried on them** |
 
 Try an untested type on one tag first, and please [tell us](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/issues) how it went.
@@ -54,8 +54,8 @@ Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/g
 
 | file in [binaries/](binaries/) | for |
 |---|---|
-| `oepl2-nrf52811-M3_UNIVERSAL-022F.bin` | updates by radio, uploaded in the coordinator |
-| `oepl2-nrf52811-M3_UNIVERSAL-022F-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
+| `oepl2-nrf52811-M3_UNIVERSAL-0230.bin` | updates by radio, uploaded in the coordinator |
+| `oepl2-nrf52811-M3_UNIVERSAL-0230-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
 
 ## Building
 

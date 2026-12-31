@@ -18,7 +18,7 @@ OEPL1 firmware, move it by radio instead.
 
 ## 2. Write the firmware
 
-    python3 tools/nrfflash.py -p /dev/ttyACM0 flash binaries/oepl2-nrf52811-M3_UNIVERSAL-022F-full-flash.bin
+    python3 tools/nrfflash.py -p /dev/ttyACM0 flash binaries/oepl2-nrf52811-M3_UNIVERSAL-0230-full-flash.bin
 
 This leaves the UICR alone and reads everything back. With another SWD programmer: write the same file at address 0, erase
 only the pages you write, and leave the UICR (0x10001000) alone.
