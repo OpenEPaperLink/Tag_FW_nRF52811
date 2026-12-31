@@ -787,8 +787,11 @@ static void start(void) {
     boardGetOwnMac(mSelfMac);
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
     {
-        int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06)
-        S.name[len > 0 && len <= 20 ? len : 0] = 0;
+        int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06): printable ASCII, else none
+        if (len < 0 || len > 20) len = 0;
+        for (int i = 0; i < len; i++)
+            if (S.name[i] < 0x20 || S.name[i] > 0x7E) len = 0;
+        S.name[len] = 0;
     }
     if (!blankMac(setRec.mac)) memcpy(mSelfMac, setRec.mac, 8);
     bool setup = setupEnter();  // an empty or unknown infopage: setup mode, with its own MAC (spec/14)

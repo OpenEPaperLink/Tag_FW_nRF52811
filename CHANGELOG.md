@@ -2,6 +2,15 @@
 
 ## OEPL2
 
+### 0245
+- **Fixed: the tag's name was kept in the record of image slot 1** (0243): a tag read that slot's bytes as its name,
+  and setting or clearing a name overwrote or deleted the slot's record. A tag whose current picture was in that slot
+  showed no picture after its next restart until the coordinator sent it again; nothing else was affected. The name
+  now has its own key, and a leftover record that isn't a slot is removed at start. Update every tag on 0243 (a
+  coordinator 2.5.1 or later sends no names to 0241-0244)
+- Setup mode: the measuring steps PROBE, BLINK and WATCH_PINS for the coming setup wizard (OEPL2_Protocol spec/14)
+- (0244 was a test build)
+
 ### 0243
 - **The tag's own name** (OEPL2_Protocol spec/06: command 18 NAME, identify TLV 16, feature bit 13): up to 20
   plain characters, kept on the tag, shown on the "AP Found" and diagnostics screens. A coordinator (2.5.0 and later)

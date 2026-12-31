@@ -20,7 +20,7 @@
 struct ImageRec imageRec;
 struct XferStats xfer;
 
-#define SLOTS (KV_TYPES - KV_SLOT0)
+#define SLOTS 8  // KV_SLOT0 .. KV_SLOT0 + 7 (not up to KV_TYPES: the types after them are other records)
 static struct ImageRec mSlot[SLOTS];
 static uint32_t mRing;  // sectors
 
@@ -47,7 +47,11 @@ void imageInit(void) {
     memset(&imageRec, 0, sizeof(imageRec));
     kvGet(KV_IMAGE, &id, 4);
     for (int i = 0; i < SLOTS; i++) {
-        if (kvGet(KV_SLOT0 + i, &mSlot[i], sizeof(mSlot[i])) != sizeof(mSlot[i])) memset(&mSlot[i], 0, sizeof(mSlot[i]));
+        int n = kvGet(KV_SLOT0 + i, &mSlot[i], sizeof(mSlot[i]));
+        if (n != sizeof(mSlot[i])) {
+            memset(&mSlot[i], 0, sizeof(mSlot[i]));
+            if (n) kvPut(KV_SLOT0 + i, 0, 0);  // not a slot record: 0241-0244 kept the tag's name in slot 1's key
+        }
         if (id && mSlot[i].id == id) imageRec = mSlot[i];
     }
 }

@@ -2,7 +2,8 @@
 // Small records in the SPI flash that survive a power loss at any moment: appended to one 4 KB sector, moved to the other when it is full.
 #include <stdbool.h>
 #include <stdint.h>
-enum { KV_KEY = 1, KV_CODE = 2, KV_SETTINGS = 3, KV_EPOCH = 4, KV_IMAGE = 5, KV_ICONS = 6, KV_SLOT0 = 8, KV_NAME = 9, KV_TYPES = 16 };
+enum { KV_KEY = 1, KV_CODE = 2, KV_SETTINGS = 3, KV_EPOCH = 4, KV_IMAGE = 5, KV_ICONS = 6, KV_SLOT0 = 8, KV_NAME = 16, KV_TYPES = 17 };
+// (7 is KV_SETUP in setup.cpp; 8-15 the image slots. 0241-0244 had KV_NAME = 9: image slot 1's record)
 #define KV_MAX 64
 void kvInit(void);
 int kvGet(uint8_t type, void *buf, uint32_t len);         // length stored, 0 when there is none
