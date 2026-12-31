@@ -43,7 +43,7 @@ static const uint8_t kChannels[4] = {CHANNELS};
 #define BATT_PERIOD (4UL * 3600)
 #define PS_UNPAIRED_S (24UL * 3600)            // not paired for a day
 #define PS_NOAP_S (7UL * 24 * 3600)            // paired, but no access point for a week
-#define PS_PERIOD_MS (7UL * 24 * 3600 * 1000)  // then a refresh every week
+#define PS_PERIOD_MS (24UL * 3600 * 1000)  // then a refresh every day
 #define NOSIG_S 1800UL
 #endif
 
@@ -74,11 +74,34 @@ uint32_t up(void) { return upMs() / 1000; }
 static bool due(uint32_t at) { return (int32_t)(up() - at) >= 0; }
 
 #define FOLLOW_UP_S 5
+#define DIAG_DEFAULT_S 60
+#define DIAG_TAPS 3        // phone taps within DIAG_TAPS_S: the diagnostics screen
+#define DIAG_TAPS_S 60
+
+static void phoneTap(void) {
+    static uint32_t at[DIAG_TAPS - 1];
+    uint32_t now = up();
+    bool three = true;
+    for (int i = 0; i < DIAG_TAPS - 1; i++) three &= at[i] && now - at[i] <= DIAG_TAPS_S;
+    if (three) {
+        printf("diag: %d phone taps\n", DIAG_TAPS);
+        memset(at, 0, sizeof(at));
+        S.diagPending = true;
+        S.diagSecs = 0;
+        return;
+    }
+    memmove(at, at + 1, sizeof(at) - sizeof(at[0]));
+    at[DIAG_TAPS - 2] = now ? now : 1;
+}
+
 static void woken(uint8_t by) {
     S.wake = by;
     S.button = by == WAKE_GPIO ? boardButton() : 0;
-    if (S.button) printf("woken by button %d\n", S.button);
-    else printf("woken by a phone\n");
+    if (by == WAKE_NFC) {
+        printf("woken by a phone\n");
+        phoneTap();
+    } else
+        printf("woken by button %d\n", S.button);
     S.pend |= P_WAKE;
     S.soon = FOLLOW_UP_S;  // after the check-in that tells of it, for the work that brings
     ledUser();
@@ -180,7 +203,7 @@ static uint32_t powerSave(void) {
     printf("no network for too long: sleeping, refresh %d\n", S.week);
     ledStop(LED_SAVING);
     S.powerSave = true;
-    S.epdOff = !tag.uicrValid;  // one try every week, even after earlier trouble
+    S.epdOff = !tag.uicrValid;  // one try every day, even after earlier trouble
     imageForget();
     uiShowSleeping();
     S.week++;
@@ -304,6 +327,7 @@ static bool scan(void) {
 // ---- check-in ---------------------------------------------------------------------------------------------------
 static void redraw(void) {
     if (!imageRec.id) return;
+    S.diagUntil = 0;  // (a new image ends the diagnostics screen)
     uiDrawImage();
     S.showPaired = S.checkIcons = false;
 }
@@ -497,6 +521,10 @@ static void command(const struct Frame *f) {
         case 13:  // STORAGE: confirmed by the next check-in, then storageMode()
             S.storage = true;
             break;
+        case 15:  // DIAG([seconds]): drawn after this check-in
+            S.diagPending = true;
+            S.diagSecs = n >= 13 ? rd16(a) : 0;
+            break;
         case 14:  // BOOT_UPDATE: confirmed by the next check-in, then bootCommand()
             if (bootCarried()) S.bootCmd = true;
             break;
@@ -650,6 +678,29 @@ static uint32_t runStep(void) {
     return s * 1000;
 }
 
+// ---- diagnostics screen -----------------------------------------------------------------------------------------
+// Shown on DIAG or three phone taps, between check-ins; then the picture comes back (or the screen the tag had without one)
+static uint32_t diagStep(uint32_t ms) {
+    if (S.diagPending && !S.powerSave) {
+        S.diagPending = false;
+        netRadioOff();
+        uiShowDiag();
+        S.diagUntil = up() + (S.diagSecs ? S.diagSecs : DIAG_DEFAULT_S);
+        if (!S.diagUntil) S.diagUntil = 1;
+    }
+    if (!S.diagUntil) return ms;
+    if (due(S.diagUntil)) {
+        S.diagUntil = 0;
+        if (imageRec.id) redraw();
+        else if (!S.paired) uiShowPairing();
+        else if (S.noSignal) uiShowNoAp();
+        else uiShowPaired();
+        return ms;
+    }
+    uint32_t left = (S.diagUntil - up()) * 1000;
+    return ms && ms > left ? left : ms;
+}
+
 // ---- start ------------------------------------------------------------------------------------------------------
 static bool blankMac(const uint8_t *m) {
     uint8_t all0 = 0, allF = 0xFF;
@@ -761,6 +812,7 @@ void loop() {
         wdt30s();
         if (S.powerSave || due(S.battAt)) checkSupply();
         uint32_t ms = S.powerSave ? powerSave() : S.paired ? runStep() : pairStep();
+        ms = diagStep(ms);
         if (ms) sleepFor(ms);
     }
 }

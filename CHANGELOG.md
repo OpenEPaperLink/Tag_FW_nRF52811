@@ -2,6 +2,11 @@
 
 ## OEPL2
 
+### 0230 (not released yet)
+- Diagnostics screen (command 15 DIAG, feature bit 11): firmware, MAC, battery, signal both ways, AP and channel, last reset
+  reason, uptime; also when a phone touches the tag three times within a minute. The picture comes back after a minute
+- The long-term sleep screen (no network for too long) is drawn again every day instead of every week
+
 ### 022F
 - Bootloader update on request (command 14 BOOT_UPDATE, feature bit 10, identify TLV 13): a tag moved from OEPL1 by radio
   can get the new bootloader, which checks what it copies and carries on after a power cut. The tag never does it by itself.

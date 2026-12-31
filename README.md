@@ -20,6 +20,7 @@ every message is authenticated.
 - **NFC:** put a link or text in the tag for phones to read. During pairing it holds the pairing code.
 - **LED patterns:** up to 7 coloured flashes with pauses; the tag sleeps in between. A press or a phone stops it.
 - **Buttons:** the coordinator hears which one was pressed.
+- **Diagnostics screen:** on request from the coordinator, or when a phone touches the tag three times within a minute.
 - **Storage mode:** before a tag goes into a drawer, it leaves the network, blanks its screen and switches itself off until
   its battery is taken out and put back.
 - **Bootloader update on request:** the firmware carries the new bootloader and can put it in place of the OEPL1 one,

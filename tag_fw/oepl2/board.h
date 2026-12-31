@@ -14,3 +14,4 @@ void boardOff(void);           // System OFF without wake sources: only a reset 
 void boardRandom(uint8_t *out, uint32_t n);
 void boardBlink(uint8_t pin);
 uint8_t boardResetReason(void);  // 0 power-on, 1 watchdog or software; call once
+extern uint32_t boardResetRaw;   // RESETREAS as it was then

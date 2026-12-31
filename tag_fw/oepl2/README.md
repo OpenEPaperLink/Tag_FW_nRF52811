@@ -76,6 +76,14 @@ code and images, refreshes the screen to white twice, and goes into System OFF w
 field wakes it. Only a reset or a new battery starts it again, unpaired, with a new pairing code. Every refresh is a full one,
 so the two white refreshes use the normal one.
 
+## Diagnostics screen
+
+Command 15 DIAG (`[seconds]`, 0 or none: 60 s), or a phone held to the tag three times within a minute (each touch counts
+after the field was away for 5 s; the tag already wakes on the NFC field, so this costs nothing in sleep): the tag shows its
+firmware, MAC, battery (at rest and with the radio on), temperature, channel and interval, signal both ways, the AP, the
+last reset reason, uptime and image. The lines go in columns as the display allows; on small displays the last ones are
+left out. After the time the picture comes back (without one: the screen the tag had); a new image ends it earlier.
+
 ## Bootloader update
 
 The firmware carries the bootloader of `tag_bootloader/` (about 9 KB) and says in identify TLV 13 whether the one on the
@@ -108,4 +116,5 @@ About 50 mAh per year at a check-in every 30 s, without new images. What everyth
 - LED: stopping a pattern by button, or by a low battery, was not tested (a phone and the end of its time were).
 - Waking from power-save, and REBOOT or SET_MAC as the first command after pairing, were not tested.
 - Refresh modes (identify TLV 0F) are not implemented: every refresh is a full one.
+- Diagnostics screen: drawn on the 4.3" and 2.2" only; the three phone taps were not tried with a phone.
 - Bootloader update: tested once (above); not with a power cut halfway, and not on the 2.2" or 11.6".

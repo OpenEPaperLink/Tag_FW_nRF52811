@@ -155,8 +155,10 @@ void boardBlink(uint8_t pin) {
     digitalWrite(pin, tag.ledInverted ? LOW : HIGH);
 }
 
+uint32_t boardResetRaw;
+
 uint8_t boardResetReason(void) {
-    uint32_t r = NRF_POWER->RESETREAS;
+    uint32_t r = boardResetRaw = NRF_POWER->RESETREAS;
     NRF_POWER->RESETREAS = r;  // stays set until cleared
     printf("reset reason %lx\n", r);
     return r & (POWER_RESETREAS_DOG_Msk | POWER_RESETREAS_SREQ_Msk | POWER_RESETREAS_LOCKUP_Msk) ? 1 : 0;

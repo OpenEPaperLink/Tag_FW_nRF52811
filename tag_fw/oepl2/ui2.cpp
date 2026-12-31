@@ -9,6 +9,7 @@
 #include "../include/wdt.h"
 #include "../src/epd_driver/epd_interface.h"
 #include "app.h"
+#include "board.h"
 #include "net.h"
 
 #define F9 &FreeSans9pt7b
@@ -276,7 +277,7 @@ bool uiShowNoAp(void) {
     return show();
 }
 
-// Long-term sleep: nearly white, with the text at another place every week, so nothing burns in
+// Long-term sleep: nearly white, with the text at another place every day, so nothing burns in
 bool uiShowSleeping(void) {
     static const uint8_t px[8] = {0, 70, 100, 30, 85, 15, 55, 45}, py[8] = {0, 60, 15, 100, 85, 45, 30, 75};
     int i = S.week & 7, w = epd->Xres - 230, h = epd->Yres - 110;
@@ -298,6 +299,61 @@ bool uiShowNoFlash(void) {
 
 bool uiShowBlank(void) {  // an empty draw list: paper colour everywhere, no icons
     if (!begin()) return false;
+    return show();
+}
+
+// Diagnostics: short lines in columns, as many as the display has room for (on small ones the last lines are left out)
+#define DIAG_LINES 12
+bool uiShowDiag(void) {
+    const struct Look *l = look();
+    static const char *const kReset[] = {"pin", "watchdog", "software", "lockup"};
+    char t[DIAG_LINES][28];
+    int n = 0;
+    if (!begin()) return false;
+    snprintf(t[n++], 28, "FW %04X, M3 %s", FW_VERSION2, l->name);
+    macText(t[n++], mSelfMac, false);
+    snprintf(t[n++], 28, "%d.%02d/%d.%02dV %dC", S.battery / 1000, S.battery % 1000 / 10, S.loaded / 1000, S.loaded % 1000 / 10, S.temp);
+    if (!S.paired) snprintf(t[n++], 28, "Not paired");
+    else if (!S.haveAp) snprintf(t[n++], 28, "No access point");
+    else {
+        snprintf(t[n++], 28, "Ch %d, every %d s", S.channel, S.interval);
+        snprintf(t[n++], 28, "RSSI %d, AP %d dBm", S.rssi, S.apRssi);
+        t[n][0] = 'A', t[n][1] = 'P', t[n][2] = ' ';
+        macText(t[n++] + 3, S.ap, false);
+    }
+    const char *why = "power-on";
+    for (int i = 0; i < 4; i++)
+        if (boardResetRaw & 1u << i) why = kReset[i];
+    if (boardResetRaw & 1u << 16) why = "wake from off";
+    snprintf(t[n++], 28, "Reset: %s", why);
+    uint32_t s = up();
+    snprintf(t[n++], 28, "Up %lud %02lu:%02lu, img %lu", s / 86400, s / 3600 % 24, s / 60 % 60, imageRec.id);
+
+    bool big = l->kind == BIG, low = epd->Yres < 200;  // low: the title in the small font
+    const GFXfont *font = big ? F18 : F9;
+    Text text(font);
+    for (int i = 0; i < n; i++) {  // a line wider than the display goes on two
+        int len = strlen(t[i]);
+        if (text.width(t[i]) <= epd->Xres - 8 || n == DIAG_LINES || len < 2) continue;
+        memmove(t[i + 2], t[i + 1], (n - i - 1) * sizeof(t[0]));
+        strcpy(t[i + 1], t[i] + len / 2);
+        t[i][len / 2] = 0;
+        n++;
+    }
+    int lh = big ? 40 : 18, top = big ? 60 : low ? 22 : 36, x = 4;
+    put(4, 2, red(), big ? F24 : low ? F9 : F18, "Diagnostics");
+    int rows = (epd->Yres - top) / lh;
+    if (rows < 1) rows = 1;
+    for (int i = 0; i < n; i += rows) {  // a column, as wide as its widest line; one that does not fit is left out
+        int w = 0, end = i + rows < n ? i + rows : n;
+        for (int j = i; j < end; j++) {
+            int tw = text.width(t[j]);
+            if (tw > w) w = tw;
+        }
+        if (x > 4 && x + w > epd->Xres) break;
+        for (int j = i; j < end; j++) put(x, top + (j - i) * lh, COLOR_BLACK, font, t[j]);
+        x += w + (big ? 30 : 12);
+    }
     return show();
 }
 

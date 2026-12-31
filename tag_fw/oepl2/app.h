@@ -51,6 +51,9 @@ struct State {
     uint8_t led;               // LED_*, as last changed
     bool storage;              // STORAGE received: confirm it, then go off
     bool bootCmd;              // BOOT_UPDATE received: confirm it, then update the bootloader
+    bool diagPending;          // DIAG, or three phone taps: show the diagnostics screen
+    uint16_t diagSecs;         // for this long, 0: DIAG_DEFAULT_S
+    uint32_t diagUntil;        // uptime when the picture comes back, 0: not on the screen
 };
 extern struct State S;
 enum { P_CAPS = 1, P_WAKE = 2, P_BATT = 4, P_FW = 8, P_ALL = 15, P_LED = 16 };  // P_ALL: after boot; the LED is off then
@@ -116,6 +119,7 @@ bool uiShowNoAp(void);
 bool uiShowSleeping(void);
 bool uiShowNoFlash(void);
 bool uiShowBlank(void);  // white, also the other planes
+bool uiShowDiag(void);   // MAC, firmware, battery, signal, AP, reset reason
 bool uiDrawImage(void);
 uint8_t uiIcons(void);   // the icons that apply now: 1 no signal, 2 low battery
 
