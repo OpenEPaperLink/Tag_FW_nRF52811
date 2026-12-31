@@ -233,12 +233,12 @@ bool uiShowPaired(void) {
         put(270, 55, red(), F18, t);
     } else if (l->kind == NORMAL) {
         put(7, 7, COLOR_BLACK, F18, "AP Found");
-        if (S.name[0]) put(150, 16, red(), F9, S.name);  // beside the title (cut at the edge on the narrow ones)
+        if (S.name[0]) put(7 + Text(F18).width("AP Found") + 12, 16, red(), F9, S.name);  // beside the title
         apLines(10, 45, 18, false);
         put(10, 81, red(), F9, t);
     } else {
         put(7, 6, COLOR_BLACK, F9, "AP Found");
-        if (S.name[0]) put(80, 6, red(), F9, S.name);
+        if (S.name[0]) put(7 + Text(F9).width("AP Found") + 10, 6, red(), F9, S.name);
         apLines(2, 24, 18, false);
         put(5, 60, red(), F9, t);
     }

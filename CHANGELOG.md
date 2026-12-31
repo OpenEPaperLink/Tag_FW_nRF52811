@@ -2,6 +2,14 @@
 
 ## OEPL2
 
+### 0243
+- **The tag's own name** (OEPL2_Protocol spec/06: command 18 NAME, identify TLV 16, feature bit 13): up to 20
+  plain characters, kept on the tag, shown on the "AP Found" and diagnostics screens. A coordinator (2.5.0 and later)
+  sends its name for the tag and takes the tag's when it has none. Kept when the tag is unpaired, cleared by storage
+  mode, never sent unencrypted (not in the JOIN_REQ, not in setup mode)
+- Shared_Tag_CPP_Libraries b245524 (built-in compressed images with two streams; not used by this firmware's screens)
+- (0241 and 0242 were test builds)
+
 ### 0240
 - **Setup mode** (OEPL2_Protocol spec/14, draft): a tag whose infopage was erased, or of a type this firmware doesn't
   know, starts in setup mode and pairs with the coordinator's setup wizard. The wizard writes a working infopage: a
