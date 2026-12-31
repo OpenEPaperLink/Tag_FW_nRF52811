@@ -21,3 +21,4 @@ uint8_t *setupTlv(uint8_t *p);               // CHECKIN TLV 0B, while there is n
 void setupSent(void);                        // a check-in with it was answered
 void setupRun(void);                         // after an answered check-in: the step's work (drawing, writing, reboot)
 void setupBlink(void);                       // the setup cadence on tags with an LED
+void approtectBoot(void);                    // at every start: debug access as UICR.APPROTECT says (newer chip revisions)

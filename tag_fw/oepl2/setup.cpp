@@ -70,6 +70,22 @@ bool setupEnter(void) {
     return true;
 }
 
+// Debug access (APPROTECT). nRF52811 revisions from build code 1 on (Nordic's "configuration 249": FICR words at
+// 0x10000130/134 read 0x0E and >= 1) protect the debug port when UICR.APPROTECT is erased, and keep it open only with
+// UICR.APPROTECT = HwDisabled (0x5A) plus APPROTECT.DISABLE = SwDisable written at every start (nrfx
+// system_nrf52_approtect.h). On older revisions any value but 0xFF in UICR.APPROTECT ENABLES protection: leave it.
+#define APPROTECT_DISABLE (*(volatile uint32_t *)0x40000558UL)
+#define APPROTECT_HW_DISABLED 0x5AUL
+static bool approtectNew(void) {
+    return *(volatile uint32_t *)0x10000130UL == 0x0E && *(volatile uint32_t *)0x10000134UL >= 1;
+}
+
+void approtectBoot(void) {
+    printf("chip %02lx rev %lu, UICR.APPROTECT %08lx%s\n", *(volatile uint32_t *)0x10000130UL, *(volatile uint32_t *)0x10000134UL,
+           NRF_UICR->APPROTECT, approtectNew() ? " (new revision: also APPROTECT.DISABLE)" : "");
+    if (approtectNew()) APPROTECT_DISABLE = NRF_UICR->APPROTECT;  // the same as Nordic's SystemInit()
+}
+
 // the display as an infopage describes it (a staged one, or the real UICR with NULL)
 static void useInfo(const uint8_t *b) {
     if (epd) {
@@ -97,6 +113,10 @@ static uint8_t commit(void) {
         memcpy(&want, sStaged + i * 4, 4);
         if (want == 0xFFFFFFFF || NRF_UICR->CUSTOMER[i] == want) continue;  // not ours, or already right
         NRF_UICR->CUSTOMER[i] = want;
+        while (!NRF_NVMC->READY);
+    }
+    if (approtectNew() && NRF_UICR->APPROTECT == 0xFFFFFFFF) {  // leave debug access open (user decision)
+        NRF_UICR->APPROTECT = APPROTECT_HW_DISABLED;
         while (!NRF_NVMC->READY);
     }
     NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;

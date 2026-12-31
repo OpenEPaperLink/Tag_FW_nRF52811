@@ -743,6 +743,7 @@ static void flashFailed(void) {  // without it no message counter, so nothing ma
 static void start(void) {
     uint32_t seed;
     memset(&S, 0, sizeof(S));
+    approtectBoot();
     S.wake = WAKE_BOOT;
     S.flags = CI_BOOT;
     S.pend = P_ALL;
