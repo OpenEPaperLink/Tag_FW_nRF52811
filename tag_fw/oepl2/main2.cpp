@@ -532,6 +532,7 @@ static void command(const struct Frame *f) {
             break;
         case 14:  // BOOT_UPDATE: confirmed by the next check-in, then bootCommand()
             if (bootCarried()) S.bootCmd = true;
+            bootHalt = n >= 12 ? a[0] : 0;  // BOOT_TEST builds only: where to stop
             break;
         case 16:  // SETUP(op step args): a tag in setup mode only; the work follows this check-in (setupRun)
             setupCommand(a, n - 11);

@@ -112,7 +112,7 @@ enum { BOOT_R_DONE, BOOT_R_NOT_NEEDED, BOOT_R_LOW_BATT, BOOT_R_PROTECTED, BOOT_R
 bool bootCarried(void);
 uint8_t bootState(void);
 uint8_t bootUpdate(void);
-extern uint8_t bootLast;
+extern uint8_t bootLast, bootHalt;
 
 uint8_t uiColors(void);  // how many the display has, with white
 bool uiShowPairing(void);

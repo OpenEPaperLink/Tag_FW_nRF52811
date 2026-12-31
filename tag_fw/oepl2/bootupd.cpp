@@ -40,6 +40,23 @@ __asm__(
 extern "C" const uint8_t bootImg[], bootImgEnd[];
 
 uint8_t bootLast = 0xFF;  // lastResult of the last BOOT_UPDATE since the start, FF: none
+uint8_t bootHalt;         // BOOT_TEST builds: stop the update at 1 (stub written), 2 (page 1 written), 3 (page 0 erased)
+
+// BOOT_TEST: wait there for the power to be cut (2 minutes at most, then a reset): the state a power loss leaves
+static void halt(uint8_t at) {
+#ifdef BOOT_TEST
+    if (bootHalt != at) return;
+    if (at != 3) printf("boot: HALT %d: cut the power now\n", at);  // 3: said before the erase, interrupts are off now
+    for (uint32_t i = 0; i < 1200; i++) {
+        wdt30s();
+        for (volatile uint32_t d = 0; d < 640000; d++);  // ~100 ms, interrupts may be off
+        if (at != 3 && i % 50 == 49) printf("boot: still halted (%lu)\n", i / 50 + 1);  // a cut that wasn't one
+    }
+    NVIC_SystemReset();
+#else
+    (void)at;
+#endif
+}
 
 static uint32_t imgLen(void) { return bootImgEnd - bootImg; }
 
@@ -97,10 +114,14 @@ static bool writePage(uint32_t page, bool stub) {
         return false;
 #endif
         wdt30s();
+#ifdef BOOT_TEST
+        if (page == 0 && !stub && bootHalt == 3) printf("boot: HALT 3 at the erase of page 0: cut the power now\n"), delay(100);
+#endif
         __disable_irq();
         nvmc(NVMC_CONFIG_WEN_Een);
         NRF_NVMC->ERASEPAGE = base;
         while (NRF_NVMC->READY == NVMC_READY_READY_Busy);
+        if (page == 0 && !stub) halt(3);
         nvmc(NVMC_CONFIG_WEN_Wen);
         for (uint32_t a = base; a < base + PAGE; a += 4) {
             uint32_t w = want(a, stub) | want(a + 1, stub) << 8 | want(a + 2, stub) << 16 | (uint32_t)want(a + 3, stub) << 24;
@@ -130,8 +151,11 @@ uint8_t bootUpdate(void) {
         r = BOOT_R_DONE;
         if (!rest) {
             if (!writePage(0, true)) r = BOOT_R_VERIFY;
-            for (uint32_t p = 1; p < BOOT_PAGES && r == BOOT_R_DONE; p++)
+            if (r == BOOT_R_DONE) halt(1);
+            for (uint32_t p = 1; p < BOOT_PAGES && r == BOOT_R_DONE; p++) {
                 if (!writePage(p, false)) r = BOOT_R_VERIFY;  // the stub stays: it starts this firmware
+                if (p == 1 && r == BOOT_R_DONE) halt(2);
+            }
         }
         if (r == BOOT_R_DONE && !writePage(0, false)) r = BOOT_R_VERIFY;
     }

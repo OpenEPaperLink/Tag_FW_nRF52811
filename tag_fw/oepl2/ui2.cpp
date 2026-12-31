@@ -53,9 +53,28 @@ static const struct Look kLook[] = {
 };
 static const struct Look kOther = {0, SMALL, "", 0, 0, 0, 0, 58, 40, 0, 0};
 
-static const struct Look *look(void) {
+static const struct Look *lookOf(uint8_t type) {
     for (uint32_t i = 0; i < sizeof(kLook) / sizeof(kLook[0]); i++)
-        if (kLook[i].type == tag.solumType) return &kLook[i];
+        if (kLook[i].type == type) return &kLook[i];
+    return &kOther;
+}
+
+// A tag set up by hand (the display block) has no type of its own here: the layout of a stock type its picture is at
+// least as big as, the biggest that fits
+static const struct Look *look(void) {
+    if (!tag.custom) return lookOf(tag.solumType);
+    uint16_t w = tag.customTurns & 1 ? epd->effectiveYRes : epd->effectiveXRes;
+    uint16_t h = tag.customTurns & 1 ? epd->effectiveXRes : epd->effectiveYRes;
+    if (w < h) {  // the layouts are for landscape pictures
+        uint16_t t = w;
+        w = h, h = t;
+    }
+    if (w >= 800 && h >= 480) return lookOf(STYPE_SIZE_075);  // BIG, 800x480
+    if (w >= 400 && h >= 300) return lookOf(STYPE_SIZE_042);  // 400x300
+    if (w >= 792 && h >= 272) return lookOf(STYPE_SIZE_058);  // 792x272
+    if (w >= 522 && h >= 152) return lookOf(STYPE_SIZE_043);  // WIDE, 522x152
+    if (w >= 384 && h >= 168) return lookOf(STYPE_SIZE_029);  // 384x168
+    if (w >= 296 && h >= 160) return lookOf(STYPE_SIZE_022);  // 296x160
     return &kOther;
 }
 
