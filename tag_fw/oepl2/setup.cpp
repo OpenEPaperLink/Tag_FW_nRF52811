@@ -9,6 +9,7 @@
 #include "../../common/uzlib/src/uzlib.h"
 #include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
 #include "../hal/Newton_M3_nRF52811/epd_spi.h"
+#include "../include/wdt.h"
 #include "../hal/Newton_M3_nRF52811/tagtype_db.h"
 #include "../src/epd_driver/epd_interface.h"
 #include "app.h"
@@ -43,6 +44,9 @@ static bool sAckFirst;    // a reboot op: wait for the check-in that acknowledge
 static uint32_t sBlinkAt;
 static uint8_t sBusy[5];   // PROBE: pull-up level | pull-down level << 1, level after reset, settled level, ms(2)
 static bool sProbed;
+static uint32_t sPinsSeen;  // WATCH_PINS: the pins that changed (bit n = P0.n)
+static bool sWatched;
+static uint8_t sArgs[4];    // a measuring op's arguments, kept for setupRun
 
 bool setupActive(void) { return sActive; }
 
@@ -185,6 +189,11 @@ void setupCommand(const uint8_t *a, uint8_t n) {
                 return;
             }
             break;
+        case SETUP_OP_BLINK:       // colours ms(x4) count
+        case SETUP_OP_WATCH_PINS:  // seconds
+            memset(sArgs, 0, sizeof(sArgs));
+            memcpy(sArgs, a, n < (int)sizeof(sArgs) ? n : sizeof(sArgs));
+            break;
         case SETUP_OP_PROBE:
         case SETUP_OP_INFO_SELFTEST:
         case SETUP_OP_ABORT:
@@ -227,7 +236,40 @@ static void probe(void) {
     printf("probe: BUSY pull-up %d pull-down %d, after reset %d, settled %d after %lu ms\n", pu, pd, first, last, changed);
 }
 
-uint8_t setupReport(uint8_t *p) {  // 03 BUSY (after PROBE), 04 HW: flash id(3) flash KB(2) nfc
+// WATCH_PINS (spec/14): the M3's button pins, with pull-ups (buttons pull to ground), for `seconds`: which changed
+#define WATCH_PINS_MASK ((1UL << 23) | (1UL << 28) | (1UL << 29) | (1UL << 31))
+static void watchPins(uint8_t seconds) {
+    uint32_t start = 0, seen = 0;
+    for (int p = 0; p < 32; p++)
+        if (WATCH_PINS_MASK & 1UL << p) pinMode(p, INPUT_PULLUP);
+    delay(5);
+    for (int p = 0; p < 32; p++)
+        if (WATCH_PINS_MASK & 1UL << p && digitalRead(p)) start |= 1UL << p;
+    for (uint32_t t0 = millis(); millis() - t0 < seconds * 1000UL;) {
+        wdt30s();
+        for (int p = 0; p < 32; p++)
+            if (WATCH_PINS_MASK & 1UL << p && ((digitalRead(p) ? 1UL : 0UL) << p) != (start & 1UL << p)) seen |= 1UL << p;
+        delay(5);
+    }
+    sPinsSeen = seen, sWatched = true;
+    printf("watch: pins changed %08lx\n", seen);
+}
+
+// BLINK (spec/14): the RGB LED's pins (P0.16 red, .17 green, .18 blue, low = on as on every M3 seen) in the
+// colours asked, `count` times for `ms`, so the user can say what was seen
+static void blink(uint8_t colours, uint8_t ms, uint8_t count) {
+    for (uint8_t pin = 16; pin <= 18; pin++) pinMode(pin, OUTPUT), digitalWrite(pin, HIGH);
+    for (uint8_t i = 0; i < count; i++) {
+        wdt30s();
+        for (uint8_t c = 0; c < 3; c++)
+            if (colours & 1 << c) digitalWrite(16 + c, LOW);
+        delay(ms * 4);
+        for (uint8_t pin = 16; pin <= 18; pin++) digitalWrite(pin, HIGH);
+        delay(400);
+    }
+}
+
+uint8_t setupReport(uint8_t *p) {  // 03 BUSY (after PROBE), 04 HW: flash id(3) flash KB(2) nfc, 05 PINS (WATCH_PINS)
     uint8_t *s = p;
     if (sProbed) {
         *p++ = 0x03, *p++ = 5;
@@ -237,6 +279,11 @@ uint8_t setupReport(uint8_t *p) {  // 03 BUSY (after PROBE), 04 HW: flash id(3) 
     uint32_t id = sfId(), kb = sfSize() / 1024;
     *p++ = 0x04, *p++ = 6;
     *p++ = id >> 16, *p++ = id >> 8, *p++ = id, *p++ = kb, *p++ = kb >> 8, *p++ = S.nfcAddr;
+    if (sWatched) {
+        *p++ = 0x05, *p++ = 4;
+        memcpy(p, &sPinsSeen, 4);  // little endian, as everything here
+        p += 4;
+    }
     return p - s;
 }
 
@@ -254,6 +301,17 @@ void setupRun(void) {
     }
     sPending = 0;
     switch (op) {
+        case SETUP_OP_WATCH_PINS:
+            netRadioOff();
+            watchPins(sArgs[0] ? (sArgs[0] > 30 ? 30 : sArgs[0]) : 10);
+            S.identPending = true;
+            report(op, sStep, SETUP_DONE, SETUP_E_NONE);
+            return;
+        case SETUP_OP_BLINK:
+            netRadioOff();
+            blink(sArgs[0] ? sArgs[0] : 7, sArgs[1] ? sArgs[1] : 100, sArgs[2] ? (sArgs[2] > 10 ? 10 : sArgs[2]) : 3);
+            report(op, sStep, SETUP_DONE, SETUP_E_NONE);
+            return;
         case SETUP_OP_PROBE:
             netRadioOff();
             probe();

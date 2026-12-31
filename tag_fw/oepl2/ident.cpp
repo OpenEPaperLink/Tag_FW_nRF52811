@@ -82,7 +82,7 @@ static void build(void) {
         tlv(0x16, 1 + strlen(S.name), nm);
     }
     if (setupActive()) {  // TLV 14 SETUP_REPORT (spec/14): the infopage as it is, not as staged
-        uint8_t r[2 + 32 + 3 + 16], used = 0;
+        uint8_t r[2 + 32 + 3 + 24], used = 0;
         r[0] = 0x01, r[1] = 32;  // STOCK: the factory part, 0x00-0x1F
         for (int i = 0; i < 32; i++) r[2 + i] = ((const volatile uint8_t *)NRF_UICR->CUSTOMER)[i];
         for (int i = 0; i < 128; i++)  // USED: bit n = the 16 bytes at n*16 are not all erased
