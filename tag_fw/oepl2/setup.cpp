@@ -75,6 +75,7 @@ bool setupEnter(void) {
 // UICR.APPROTECT = HwDisabled (0x5A) plus APPROTECT.DISABLE = SwDisable written at every start (nrfx
 // system_nrf52_approtect.h). On older revisions any value but 0xFF in UICR.APPROTECT ENABLES protection: leave it.
 #define APPROTECT_DISABLE (*(volatile uint32_t *)0x40000558UL)
+#define PSELRESET_STOCK 0x00000015UL  // P0.21, CONNECT = 0 (connected): what every M3 dump has
 #define APPROTECT_HW_DISABLED 0x5AUL
 static bool approtectNew(void) {
     return *(volatile uint32_t *)0x10000130UL == 0x0E && *(volatile uint32_t *)0x10000134UL >= 1;
@@ -115,6 +116,11 @@ static uint8_t commit(void) {
         memcpy(&want, sStaged + i * 4, 4);
         if (want == 0xFFFFFFFF || NRF_UICR->CUSTOMER[i] == want) continue;  // not ours, or already right
         NRF_UICR->CUSTOMER[i] = want;
+        while (!NRF_NVMC->READY);
+    }
+    for (int i = 0; i < 2; i++) {  // the reset pin as Solum sets it: P0.21, connected (both registers the same)
+        if (NRF_UICR->PSELRESET[i] != 0xFFFFFFFF) continue;
+        NRF_UICR->PSELRESET[i] = PSELRESET_STOCK;
         while (!NRF_NVMC->READY);
     }
     if (approtectNew() && NRF_UICR->APPROTECT == 0xFFFFFFFF) {  // leave debug access open (user decision)
