@@ -2,6 +2,18 @@
 
 ## OEPL2
 
+### 0246
+- **Fixed: a hang right after a bootloader update** until the watchdog restarted the tag (about 30 s): the firmware
+  took its interrupts from whatever page 0 held, and after the update that is the new bootloader. It now sets its own
+  vector table at start. Found with a power-cut test of the bootloader update
+- **A bootloader update cut short by a power loss** (the tag runs on the stub page) is now reported as such
+  (identify TLV 13 state 3, "update unfinished"), and firmware updates are refused in that state: there is no
+  bootloader to install them, and the received firmware stayed staged until a bootloader was back, which then
+  installed it unasked. Another BOOT_UPDATE finishes the update
+- Tags set up by hand (the display block) get the pairing and status layout of the biggest stock size their picture
+  holds, instead of always the smallest
+- (0247 and 0248 were test builds)
+
 ### 0245
 - **Fixed: the tag's name was kept in the record of image slot 1** (0243): a tag read that slot's bytes as its name,
   and setting or clearing a name overwrote or deleted the slot's record. A tag whose current picture was in that slot
