@@ -14,6 +14,10 @@
   the setup wizard can describe one by hand (display block driver 9)
 - **Fixed: the 4.2" EL042H3WRA** (controller byte 0x0A, 400x300 BWR) drew a corrupted picture, by olanwe (#21)
 - A failed image fetch waits 10 s before the next check-in (it tried again at once, several times a second)
+- Setup mode reports the infopage as it is (identify TLV 14): a factory infopage of a type this firmware doesn't know
+  is kept, and the wizard adds only its own blocks
+- Drawing (Shared_Tag_CPP_Libraries): a full draw list frees the item (it leaked: no memory left for an image
+  transfer); items drawn across the display's lines (rotated text, sideways panels) without per-pixel address math
 
 ### 0230
 - Diagnostics screen (command 15 DIAG, feature bit 11): firmware, MAC, battery, signal both ways, AP and channel, last reset
