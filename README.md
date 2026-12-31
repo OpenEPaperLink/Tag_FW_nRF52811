@@ -37,10 +37,18 @@ There is one firmware file for all M3 tags: it reads the tag's type and display 
 |---|---|
 | 4.3" black/white/red (522x152) | tested |
 | 2.2" black/white/red (296x160) | tested |
-| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0230 itself not tried on it yet |
+| 7.5" black/white/red (800x480) | tested |
+| 11.6" black/white/red (960x640) | works, see the changelog for the picture's rotation; 0240 itself not tried on it yet |
+| 4.2" EL042H3WRA (400x300, controller byte 0x0A) | fixed by olanwe ([#21](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/pull/21)), tested on their tags; not tried here |
+| 5.8" black/white/red/yellow strip (792x272, two controllers) | driver by Dunsteer ([#23](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/pull/23)), tested on their tag; its factory data isn't known yet, so set it up with the setup wizard |
 | other M3 sizes the OEPL1 firmware knows (1.3" to 11.6") | the drivers are the same, but **OEPL2 was never tried on them** |
 
 Try an untested type on one tag first, and please [tell us](https://github.com/OpenEPaperLink/Tag_FW_nRF52811/issues) how it went.
+
+A tag whose factory data was erased, or of a type this firmware doesn't know, starts in **setup mode**: the
+coordinator's setup wizard (*Set up an M3…* under Tags) finds its display with you and writes what it found into the
+tag's infopage, so it then works with any coordinator ([OEPL2_Protocol](https://github.com/OpenEPaperLink/OEPL2_Protocol)
+chapter 14, draft).
 
 ## Getting it on a tag
 
@@ -54,8 +62,8 @@ Then [pair it](https://github.com/OpenEPaperLink/OEPL2_Protocol/blob/main/docs/g
 
 | file in [binaries/](binaries/) | for |
 |---|---|
-| `oepl2-nrf52811-M3_UNIVERSAL-0230.bin` | updates by radio, uploaded in the coordinator |
-| `oepl2-nrf52811-M3_UNIVERSAL-0230-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
+| `oepl2-nrf52811-M3_UNIVERSAL-0240.bin` | updates by radio, uploaded in the coordinator |
+| `oepl2-nrf52811-M3_UNIVERSAL-0240-full-flash.bin` | a programmer, at address 0: bootloader and firmware |
 
 ## Building
 

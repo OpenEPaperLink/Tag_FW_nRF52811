@@ -2,7 +2,7 @@
 
 ## OEPL2
 
-### 0231 (not released yet)
+### 0240
 - **Setup mode** (OEPL2_Protocol spec/14, draft): a tag whose infopage was erased, or of a type this firmware doesn't
   know, starts in setup mode and pairs with the coordinator's setup wizard. The wizard writes a working infopage: a
   known type's template, or for a new type a *display block* (driver, resolution, orientation, offsets, colours) that
@@ -17,7 +17,12 @@
 - Setup mode reports the infopage as it is (identify TLV 14): a factory infopage of a type this firmware doesn't know
   is kept, and the wizard adds only its own blocks
 - Drawing (Shared_Tag_CPP_Libraries): a full draw list frees the item (it leaked: no memory left for an image
-  transfer); items drawn across the display's lines (rotated text, sideways panels) without per-pixel address math
+  transfer); items drawn across the display's lines (rotated text, sideways panels) without per-pixel address math;
+  mirrored items no longer read one row or column past their bitmap (or reverse memory past it), nor lose their first
+  row; a line drawn twice stays mirrored; items are clipped at the edges of the screen
+- Fixed (code review): a display block's Y offset was applied twice on SSD panels (it cancelled out, and the last
+  rows came from past the image); a compressed image on a BWRY panel was unpacked again for each colour of a line
+- (0231 to 0239 were test builds)
 
 ### 0230
 - Diagnostics screen (command 15 DIAG, feature bit 11): firmware, MAC, battery, signal both ways, AP and channel, last reset
