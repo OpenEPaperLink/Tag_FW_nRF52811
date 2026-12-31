@@ -2,6 +2,19 @@
 
 ## OEPL2
 
+### 0231 (not released yet)
+- **Setup mode** (OEPL2_Protocol spec/14, draft): a tag whose infopage was erased, or of a type this firmware doesn't
+  know, starts in setup mode and pairs with the coordinator's setup wizard. The wizard writes a working infopage: a
+  known type's template, or for a new type a *display block* (driver, resolution, orientation, offsets, colours) that
+  this firmware reads in place of the stock fields. Debug access is left open on newer chip revisions; the stock reset
+  pin (P0.21) is set
+- **Label block** (command 17 LABEL, feature bit 12): the model code printed on the label and a short type name, kept in
+  the infopage (write-once), reported in identify (TLV 15) and in the JOIN_REQ while the tag looks for a coordinator
+- **New: the M3 5.8" BWRY strip** (792x272, two controllers), by Dunsteer (#23). Its factory infopage isn't known yet:
+  the setup wizard can describe one by hand (display block driver 9)
+- **Fixed: the 4.2" EL042H3WRA** (controller byte 0x0A, 400x300 BWR) drew a corrupted picture, by olanwe (#21)
+- A failed image fetch waits 10 s before the next check-in (it tried again at once, several times a second)
+
 ### 0230
 - Diagnostics screen (command 15 DIAG, feature bit 11): firmware, MAC, battery, signal both ways, AP and channel, last reset
   reason, uptime; also when a phone touches the tag three times within a minute. The picture comes back after a minute
