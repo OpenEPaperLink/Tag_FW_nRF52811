@@ -374,15 +374,15 @@ static void bar(int x, int y, int w, int h, uint8_t color) {
     free(b);
 }
 
-// Pattern 1, rulers: along the top a tick every 10 px (longer every 50), numbered every 100; down the left the same,
-// numbered every 50. The user reads the last number at the right and bottom (the size that shows) and the first one
-// at the left and top (the offsets).
+// Pattern 1, rulers: along the top and down the left a tick every 10 px, longer and numbered every 50. The user reads
+// the last number at the right and bottom and counts the short ticks after it (the size that shows), and the first
+// number at the left and top (the offsets).
 static void rulers(int w, int h) {
     Text t9(F9);
     char n[8];
     for (int x = 0; x < w; x += 10) {
         bar(x, 0, 1, x % 50 ? 6 : 14, COLOR_BLACK);
-        if (x % 100 == 0 && x) {
+        if (x % 50 == 0 && x) {
             snprintf(n, sizeof(n), "%d", x);
             put(x - t9.width(n) / 2, 16, COLOR_BLACK, F9, n);
         }
