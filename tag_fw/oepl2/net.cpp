@@ -59,7 +59,7 @@ static uint32_t nextCtr(void) {
     return c;
 }
 
-bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects) {
+bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t colors, uint8_t rejects, uint8_t flags) {
     uint8_t n = header(0), *p = mTx + n;
     p[0] = MSG_JOIN_REQ;
     p[1] = 2;  // protocol version
@@ -68,7 +68,7 @@ bool netSendJoinReq(uint8_t hwType, uint16_t fw, uint16_t w, uint16_t h, uint8_t
     wr16(p + 5, w);
     wr16(p + 7, h);
     p[9] = colors;
-    p[10] = 1;
+    p[10] = 1 | flags;  // bit 0: a rejects byte follows; bit 1 SETUP (spec/14)
     p[11] = rejects;
     return radioSend(mTx, n + 12);
 }

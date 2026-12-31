@@ -20,7 +20,11 @@ bool isValidNRF52811Pin(uint8_t pin) {
     }
 }
 
+static const uint8_t *sUicr;  // setup mode: a staged infopage in place of the UICR (NULL: the UICR)
+void uicrOverride(const uint8_t *b) { sUicr = b; }
+
 uint8_t getUICRByte(uint8_t offset) {
+    if (sUicr) return sUicr[offset & 0x7F];
     // the nRF accesses registers and data in 32-bit words. We'll need to do some quick maffs to get individual bytes
     uint32_t reg = NRF_UICR->CUSTOMER[offset / 4];
     offset %= 4;

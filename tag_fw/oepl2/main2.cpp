@@ -6,6 +6,7 @@
 #include "../hal/Newton_M3_nRF52811/tagtype_db.h"
 #include "../include/wdt.h"
 #include "app.h"
+#include "setup.h"
 #include "board.h"
 #include "crypto.h"
 #include "flashmap.h"
@@ -214,7 +215,8 @@ static uint32_t powerSave(void) {
 static int joinAttempt(uint8_t ch) {
     struct Frame f;
     netRadioOn(ch);
-    netSendJoinReq(tag.OEPLtype, FW_VERSION2, epd->Xres, epd->Yres, uiColors(), S.joinRejects);
+    netSendJoinReq(setupActive() ? 0 : tag.OEPLtype, FW_VERSION2, epd->Xres, epd->Yres, uiColors(), S.joinRejects,
+                   setupActive() ? JOIN_FLAG_SETUP : 0);
     uint32_t t = millis();
     while (netReceive(&f, t, 30)) {
         if (f.type == MSG_JOIN_WAIT) {
@@ -222,7 +224,7 @@ static int joinAttempt(uint8_t ch) {
             return 1;
         }
         if (f.type != MSG_JOIN_ACCEPT) continue;
-        if (!netOpen(&f, S.kp, KEYID_PAIR) || f.len < 28) {
+        if (!netOpen(&f, S.kp, setupActive() ? KEYID_SETUP : KEYID_PAIR) || f.len < 28) {
             S.joinRejects++;
             printf("join: accept does not verify (wrong code entered?)\n");
             return 1;
@@ -269,7 +271,7 @@ static uint32_t pairStep(void) {
         printf("join: PAIRED, channel %d, interval %d s\n", keyRec.channel, keyRec.interval);
         startRun();
         S.flags |= CI_PAIRED;
-        S.showPaired = true;  // after the first check-in: a refresh takes long, and the user is waiting at the coordinator
+        S.showPaired = !setupActive();  // after the first check-in: a refresh takes long, and the user is waiting at the coordinator
         S.pend = P_ALL;
         boardBlink(17);  // green
         nfcPairText(false);
@@ -448,6 +450,7 @@ static uint8_t buildBody(uint8_t *b, bool *withRssi) {
         p = tlv(p, 0x13, 2, t);
     }
     if (!S.sentValid || S.ackSeq != S.ackSent) p = tlv(p, 0x14, 2, &S.ackSeq);
+    p = setupTlv(p);
     return p - b;
 }
 
@@ -528,9 +531,12 @@ static void command(const struct Frame *f) {
         case 14:  // BOOT_UPDATE: confirmed by the next check-in, then bootCommand()
             if (bootCarried()) S.bootCmd = true;
             break;
+        case 16:  // SETUP(op step args): a tag in setup mode only; the work follows this check-in (setupRun)
+            setupCommand(a, n - 11);
+            break;
     }
     S.ackSeq = seq;
-    S.soon = cmd == 11 ? 1 : 5;
+    S.soon = cmd == 11 || cmd == 16 ? 1 : 5;
 }
 
 static bool checkin(void) {
@@ -565,12 +571,14 @@ static bool checkin(void) {
         S.renderDone = 0xFFFFFFFF;
         S.nfcStatus = 0xFF;
         S.flags = 0;
+        setupSent();
         printf("ci: %s after %lu us, attempt %d, %d dBm, lqi %d\n", got == 2 ? "ack" : "reply", us, attempt + 1, f.rssi, f.lqi);
         if (got == 2) {
             if (f.len >= 9) S.apRssi = f.body[8];
         } else {
             S.interval = rd16(f.body + 4);
-            if (S.interval < 5) S.interval = 5;
+            uint16_t lo = setupActive() ? SETUP_INTERVAL_MIN : 5;
+            if (S.interval < lo) S.interval = lo;
             if (S.interval > MAX_INTERVAL) S.interval = MAX_INTERVAL;
             S.apRssi = f.body[8];
             struct Frame c = f;  // the frame's buffer goes back to the radio with the first frame of a transfer
@@ -661,6 +669,7 @@ static uint32_t runStep(void) {
             if (imageRec.id && icons != uiIcons()) redraw();
         }
         if (S.interval) showPaired();  // 0: there is something to report first
+        setupRun();                                  // setup mode: a step's drawing, writing or reboot
         if (S.otaPending == 2) otaApply(S.otaSize);  // returns only when it fails
         if (S.otaPending) S.otaPending = 2;          // the next check-in reports it first
         if (!S.interval) return 0;
@@ -750,6 +759,7 @@ static void start(void) {
     boardGetOwnMac(mSelfMac);
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
     if (!blankMac(setRec.mac)) memcpy(mSelfMac, setRec.mac, 8);
+    bool setup = setupEnter();  // an empty or unknown infopage: setup mode, with its own MAC (spec/14)
     boardRandom((uint8_t *)&seed, 4);
     radioSeed(seed);
     uint16_t epoch = storeNextEpoch();
@@ -767,9 +777,14 @@ static void start(void) {
     S.unpairedSince = up();
     if (kvGet(KV_KEY, &keyRec, sizeof(keyRec))) {
         startRun();
-        S.showPaired = !imageRec.id;
-        S.checkIcons = true;
+        S.showPaired = !imageRec.id && !setup;
+        S.checkIcons = !setup;
         printf("paired, channel %d\n", S.channel);
+        return;
+    }
+    if (setup) {  // the fixed setup code: the coordinator answers only when the user picked this tag
+        memcpy(S.code, SETUP_CODE, CODE_LEN);
+        deriveKp(S.code, mSelfMac, S.kp);
         return;
     }
     if (imageRec.id) imageForget();  // from before it was unpaired: the pairing code takes its place on the screen
@@ -813,6 +828,7 @@ void loop() {
         if (S.powerSave || due(S.battAt)) checkSupply();
         uint32_t ms = S.powerSave ? powerSave() : S.paired ? runStep() : pairStep();
         ms = diagStep(ms);
+        setupBlink();
         if (ms) sleepFor(ms);
     }
 }

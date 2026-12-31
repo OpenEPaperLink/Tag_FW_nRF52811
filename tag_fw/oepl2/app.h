@@ -120,6 +120,7 @@ bool uiShowSleeping(void);
 bool uiShowNoFlash(void);
 bool uiShowBlank(void);  // white, also the other planes
 bool uiShowDiag(void);   // MAC, firmware, battery, signal, AP, reset reason
+bool uiShowTestCard(void);  // setup mode: border, numbered corners, UP, resolution, a bar per ink
 bool uiDrawImage(void);
 uint8_t uiIcons(void);   // the icons that apply now: 1 no signal, 2 low battery
 

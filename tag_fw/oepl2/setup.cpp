@@ -1,0 +1,232 @@
+// Setup mode (OEPL2_Protocol spec/14, draft). The tag measures and acts, the coordinator decides.
+// Milestone 1: known tag types with an erased infopage. The coordinator stages an infopage (from the type's template
+// and the MAC on the label), the tag draws a test card with it, the user confirms, the tag writes it (only erased
+// words, or words that already hold the value), reboots on it for a self-test and, on ABORT, leaves setup mode: it
+// then starts with its real MAC, unpaired, and pairs with the code on its screen.
+#include <Arduino.h>
+#include <string.h>
+
+#include "../../common/uzlib/src/uzlib.h"
+#include "../hal/Newton_M3_nRF52811/HAL_Newton_M3.h"
+#include "../hal/Newton_M3_nRF52811/tagtype_db.h"
+#include "../src/epd_driver/epd_interface.h"
+#include "app.h"
+#include "board.h"
+#include "net.h"
+#include "setup.h"
+#include "store.h"
+
+#define KV_SETUP 7
+enum { PHASE_RUN, PHASE_SELFTEST, PHASE_LEFT };  // LEFT: SETUP_TEST builds only
+struct SetupRec {
+    uint8_t mac[8];  // the setup MAC: 0000 5354 + 4 random bytes (shown order), kept until setup ends
+    uint8_t phase;
+};
+
+static bool sActive;
+static struct SetupRec sRec;
+static uint8_t sStaged[128];  // the infopage being built (UICR CUSTOMER[0..31])
+static bool sStagedAny;
+static uint8_t sOp, sStep, sState = SETUP_DONE, sProgress, sErr;
+static bool sNews;
+static uint8_t sPending;  // an op whose work runs after the check-in (drawing, writing, reboot)
+static bool sAckFirst;    // a reboot op: wait for the check-in that acknowledges the command first
+static uint32_t sBlinkAt;
+
+bool setupActive(void) { return sActive; }
+
+static void report(uint8_t op, uint8_t step, uint8_t state, uint8_t err) {
+    sOp = op, sStep = step, sState = state, sErr = err;
+    sProgress = state == SETUP_BUSY ? 0 : 100;
+    sNews = true;
+    printf("setup: op %02x step %d %s err %d\n", op, step, state == SETUP_DONE ? "done" : state == SETUP_FAILED ? "failed" : "busy", err);
+}
+
+bool setupEnter(void) {
+    bool have = kvGet(KV_SETUP, &sRec, sizeof(sRec)) == sizeof(sRec);
+#ifdef SETUP_TEST  // a test build enters setup mode on any infopage, once, when it starts unpaired
+    if (have && sRec.phase == PHASE_LEFT) {
+        kvPut(KV_SETUP, 0, 0);
+        return false;
+    }
+    if (!have && kvGet(KV_KEY, &sRec, 1)) return false;
+#else
+    if (!have && tag.uicrValid) return false;
+#endif
+    if (!have) {  // a new session: a key or code from before belongs to another MAC
+        kvPut(KV_KEY, 0, 0);
+        kvPut(KV_CODE, 0, 0);
+        sRec.mac[7] = 0x00, sRec.mac[6] = 0x00, sRec.mac[5] = 0x53, sRec.mac[4] = 0x54;
+        boardRandom(sRec.mac, 4);
+        sRec.phase = PHASE_RUN;
+        if (!kvPut(KV_SETUP, &sRec, sizeof(sRec))) return false;  // without a stored MAC a reboot would start over
+    }
+    sActive = true;
+    memcpy(mSelfMac, sRec.mac, 8);
+    memset(sStaged, 0xFF, sizeof(sStaged));
+    if (sRec.phase == PHASE_SELFTEST) sPending = SETUP_OP_INFO_SELFTEST;  // drawn after the first answered check-in
+    printf("setup mode, MAC %02X%02X%02X%02X%02X%02X%02X%02X%s\n", mSelfMac[7], mSelfMac[6], mSelfMac[5], mSelfMac[4],
+           mSelfMac[3], mSelfMac[2], mSelfMac[1], mSelfMac[0], sRec.phase == PHASE_SELFTEST ? ", self-test" : "");
+    return true;
+}
+
+// the display as an infopage describes it (a staged one, or the real UICR with NULL)
+static void useInfo(const uint8_t *b) {
+    if (epd) {
+        delete epd;
+        epd = nullptr;
+    }
+    tag = tagSpecs();
+    uicrOverride(b);
+    identifyTagInfo();
+    uicrOverride(nullptr);
+}
+
+// A word staged as erased (FFFFFFFF) is one the template doesn't know: it stays as it is. The others are written
+// where the UICR is erased, or must already hold the value.
+static uint8_t commit(void) {
+    for (int i = 0; i < 32; i++) {
+        uint32_t want, cur = NRF_UICR->CUSTOMER[i];
+        memcpy(&want, sStaged + i * 4, 4);
+        if (want != 0xFFFFFFFF && cur != want && cur != 0xFFFFFFFF) return SETUP_E_NOT_BLANK;  // erase it with a programmer
+    }
+    NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Wen << NVMC_CONFIG_WEN_Pos;
+    while (!NRF_NVMC->READY);
+    for (int i = 0; i < 32; i++) {
+        uint32_t want;
+        memcpy(&want, sStaged + i * 4, 4);
+        if (want == 0xFFFFFFFF || NRF_UICR->CUSTOMER[i] == want) continue;  // not ours, or already right
+        NRF_UICR->CUSTOMER[i] = want;
+        while (!NRF_NVMC->READY);
+    }
+    NRF_NVMC->CONFIG = NVMC_CONFIG_WEN_Ren << NVMC_CONFIG_WEN_Pos;
+    while (!NRF_NVMC->READY);
+    for (int i = 0; i < 32; i++) {
+        uint32_t want;
+        memcpy(&want, sStaged + i * 4, 4);
+        if (want != 0xFFFFFFFF && NRF_UICR->CUSTOMER[i] != want) return SETUP_E_WRITE;
+    }
+    return SETUP_E_NONE;
+}
+
+void setupCommand(const uint8_t *a, uint8_t n) {
+    if (!sActive || n < 2) return;
+    uint8_t op = a[0], step = a[1];
+    a += 2, n -= 2;
+    switch (op) {
+        case SETUP_OP_INFO_STAGE:  // offset data
+            if (n < 2 || a[0] + n - 1 > (int)sizeof(sStaged)) {
+                report(op, step, SETUP_FAILED, SETUP_E_ARGS);
+                return;
+            }
+            memcpy(sStaged + a[0], a + 1, n - 1);
+            sStagedAny = true;
+            report(op, step, SETUP_DONE, SETUP_E_NONE);
+            return;
+        case SETUP_OP_INFO_COMMIT:  // crc32 of the 128 staged bytes
+            if (n < 4 || !sStagedAny) {
+                report(op, step, SETUP_FAILED, n < 4 ? SETUP_E_ARGS : SETUP_E_NOT_STAGED);
+                return;
+            }
+            {
+                uint32_t want, crc = ~uzlib_crc32(sStaged, sizeof(sStaged), 0xFFFFFFFF);
+                memcpy(&want, a, 4);
+                if (crc != want) {
+                    report(op, step, SETUP_FAILED, SETUP_E_CRC);
+                    return;
+                }
+            }
+            break;
+        case SETUP_OP_TEST_CARD:
+            if (!sStagedAny && !tag.uicrValid) {
+                report(op, step, SETUP_FAILED, SETUP_E_NOT_STAGED);
+                return;
+            }
+            break;
+        case SETUP_OP_INFO_SELFTEST:
+        case SETUP_OP_ABORT:
+            break;
+        default:
+            report(op, step, SETUP_FAILED, SETUP_E_UNKNOWN_OP);
+            return;
+    }
+    sPending = op;
+    sAckFirst = (op == SETUP_OP_INFO_SELFTEST && sRec.phase == PHASE_RUN) || op == SETUP_OP_ABORT;
+    report(op, step, SETUP_BUSY, SETUP_E_NONE);  // the work runs after this check-in (setupRun)
+}
+
+void setupRun(void) {
+    uint8_t op = sPending;
+    if (!op) return;
+    if (sAckFirst) {  // the next check-in (S.soon: 1 s) tells the coordinator it arrived; then the reboot
+        sAckFirst = false;
+        return;
+    }
+    sPending = 0;
+    switch (op) {
+        case SETUP_OP_TEST_CARD:
+            if (sStagedAny) useInfo(sStaged);
+            if (!tag.uicrValid) {
+                report(op, sStep, SETUP_FAILED, SETUP_E_INVALID);
+                return;
+            }
+            netRadioOff();
+            report(op, sStep, uiShowTestCard() ? SETUP_DONE : SETUP_FAILED, S.epdFault ? SETUP_E_DISPLAY : SETUP_E_NONE);
+            return;
+        case SETUP_OP_INFO_COMMIT:
+            netRadioOff();
+            {
+                uint8_t e = commit();
+                report(op, sStep, e ? SETUP_FAILED : SETUP_DONE, e);
+            }
+            return;
+        case SETUP_OP_INFO_SELFTEST:
+            if (sRec.phase == PHASE_RUN) {  // reboot onto the real infopage; the card comes after it
+                sRec.phase = PHASE_SELFTEST;
+                kvPut(KV_SETUP, &sRec, sizeof(sRec));
+                reboot();
+            }
+            if (!tag.uicrValid) {  // after the reboot: identifyTagInfo() read the real UICR at start
+                report(op, sStep, SETUP_FAILED, SETUP_E_INVALID);
+                return;
+            }
+            netRadioOff();
+            report(op, sStep, uiShowTestCard() ? SETUP_DONE : SETUP_FAILED, S.epdFault ? SETUP_E_DISPLAY : SETUP_E_NONE);
+            return;
+        case SETUP_OP_ABORT:  // leave setup mode: the session goes, a normal start follows
+            kvPut(KV_KEY, 0, 0);
+            kvPut(KV_CODE, 0, 0);
+#ifdef SETUP_TEST
+            sRec.phase = PHASE_LEFT;  // the next start is a normal one
+            kvPut(KV_SETUP, &sRec, sizeof(sRec));
+#else
+            kvPut(KV_SETUP, 0, 0);
+#endif
+            reboot();
+    }
+}
+
+uint8_t *setupTlv(uint8_t *p) {
+    if (!sActive || !sNews) return p;
+    *p++ = 0x0B;
+    *p++ = 5;
+    *p++ = sOp;
+    *p++ = sStep;
+    *p++ = sState;
+    *p++ = sProgress;
+    *p++ = sErr;
+    return p;
+}
+
+void setupSent(void) { sNews = false; }
+
+void setupBlink(void) {
+    if (!sActive || !tag.hasLED || up() - sBlinkAt < 5) return;
+    sBlinkAt = up();
+    for (int i = 0; i < 2; i++) {  // two short white flashes
+        if (i) delay(150);
+        for (uint8_t pin = 16; pin <= 18; pin++) digitalWrite(pin, tag.ledInverted ? HIGH : LOW);
+        delay(3);
+        for (uint8_t pin = 16; pin <= 18; pin++) digitalWrite(pin, tag.ledInverted ? LOW : HIGH);
+    }
+}

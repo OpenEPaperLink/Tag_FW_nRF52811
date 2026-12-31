@@ -357,6 +357,48 @@ bool uiShowDiag(void) {
     return show();
 }
 
+// Setup mode's test card: a 1-pixel border, the corners numbered clockwise from the top left, "UP" at the top, the
+// resolution in the middle and a bar per ink. The user compares it with the coordinator's picture of it.
+static void bar(int x, int y, int w, int h, uint8_t color) {
+    if (w < 1 || h < 1) return;
+    int wb = (w + 7) / 8;
+    uint8_t *b = (uint8_t *)malloc(4 + wb * h);
+    if (!b) return;
+    ((uint16_t *)b)[0] = w;
+    ((uint16_t *)b)[1] = h;
+    memset(b + 4, 0xFF, wb * h);
+    if (w % 8)
+        for (int r = 0; r < h; r++) b[4 + r * wb + wb - 1] = 0xFF << (8 - w % 8);
+    addBufferedImage(x, y, color, rotation::ROTATE_0, b, false);
+    free(b);
+}
+
+bool uiShowTestCard(void) {
+    const struct Look *l = look();
+    char t[24];
+    if (!begin()) return false;
+    int w = epd->Xres, h = epd->Yres;
+    bool big = l->kind == BIG, small = h < 160;
+    const GFXfont *f = big ? F24 : small ? F9 : F18;
+    Text text(f);
+    bar(0, 0, w, 1, COLOR_BLACK);
+    bar(0, h - 1, w, 1, COLOR_BLACK);
+    bar(0, 0, 1, h, COLOR_BLACK);
+    bar(w - 1, 0, 1, h, COLOR_BLACK);
+    int fh = big ? 34 : small ? 13 : 25;  // about the height of a digit
+    put(4, 3, COLOR_BLACK, f, "1");
+    put(w - 4 - text.width("2"), 3, COLOR_BLACK, f, "2");
+    put(w - 4 - text.width("3"), h - 4 - fh - 6, COLOR_BLACK, f, "3");
+    put(4, h - 4 - fh - 6, COLOR_BLACK, f, "4");
+    put((w - text.width("UP")) / 2, 3, COLOR_BLACK, f, "UP");
+    snprintf(t, sizeof(t), "%dx%d", w, h);
+    put((w - text.width(t)) / 2, h / 2 - fh, COLOR_BLACK, f, t);
+    int bw = w / 6, bh = fh, by = h / 2 + fh / 2;
+    bar(w / 2 - bw - 4, by, bw, bh, COLOR_BLACK);
+    if (tag.thirdColor) bar(w / 2 + 4, by, bw, bh, COLOR_RED);
+    return show();
+}
+
 uint8_t uiIcons(void) { return (S.noSignal ? 1 : 0) | (S.lowBatt ? 2 : 0); }
 
 bool uiDrawImage(void) {
