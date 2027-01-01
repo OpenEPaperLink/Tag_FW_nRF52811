@@ -2,6 +2,19 @@
 
 ## OEPL2
 
+### 0249
+- **Battery type** (OEPL2_Protocol spec/06, command BATTERY 20): a tag can be told it runs on NiMH cells. It keeps
+  that in its settings (through an unpair and a new pairing too) and reports it in identify TLV 19, with its limits
+  per type. For NiMH the low-battery icon comes on below 2350 mV at rest instead of 2450 mV; no updates (2200 mV) and
+  switching off (2000 mV, 1.0 V a cell) with the radio on stay. Storage mode sets it back to primary cells. The type
+  sits in a byte of the settings record that older firmware keeps as it is, so going back to 0246 and forward again
+  keeps it. A coordinator 2.9.0 or later offers it (expert settings)
+- **What pictures cost** (identify TLV 1A): 0.75 mC per KB on air and 0.13 mC for the rest of a picture, and the
+  refresh (57.7 mC) on the 2.2" black/white/red it was measured on (POWER.md), for the coordinator's battery-life
+  estimate. Other displays' refresh is not measured yet, so it is left out for them
+- The identify packet has room for 240 bytes (200 before: with a long name, NFC and a label the new TLVs did not fit)
+- (0247 was a new test build; 0248 was skipped)
+
 ### 0246
 - **Fixed: a hang right after a bootloader update** until the watchdog restarted the tag (about 30 s): the firmware
   took its interrupts from whatever page 0 held, and after the update that is the new bootloader. It now sets its own
