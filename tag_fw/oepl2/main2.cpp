@@ -23,11 +23,13 @@ struct SetRec setRec;
 #endif
 static const uint8_t kChannels[4] = {CHANNELS};
 
-#define BATT_LOW_MV 2450      // at rest: the icon (as the OEPL1 firmware)
+// The battery types (BATTERY, spec/06), in identify TLV 19. Only the icon's threshold differs: two NiMH cells give
+// about 2.4 V for most of their charge, where two alkaline ones are nearly empty. Updates and switching off stay:
+// those are about the display and flash chips, and 1.0 V a cell is where NiMH cells should stop anyway.
+const uint16_t kBattLowMv[BATT_TYPES] = {2450, 2350};  // at rest: the icon (type 0 as the OEPL1 firmware)
+#define BATT_LOW_MV kBattLowMv[setRec.batt < BATT_TYPES ? setRec.batt : 0]
 #define BATT_LOW_HYST 100     // it goes away this much higher: every change is a full refresh
-// Under load (radio on). The chip itself works down to 1.7 V, the display and some flash chips do not
-#define LOAD_UPDATE_MV 2200   // no firmware updates
-#define LOAD_EMPTY_MV 2000    // switch off
+// Under load (radio on): LOAD_UPDATE_MV, LOAD_EMPTY_MV in app.h (identify TLV 19 reports them too)
 #define LOAD_REVIVE_MV 2200   // and on again
 #define EMPTY_SLEEP_MS 86400000UL
 #define MAX_INTERVAL 1800
@@ -540,6 +542,13 @@ static void command(const struct Frame *f) {
         case 17:  // LABEL(op step args): stage or write the label block (model code, type name), write-once
             labelCommand(a, n - 11);
             break;
+        case 20:  // BATTERY(type): kept in the settings; the battery check right after this uses it (icon, report)
+            if (n - 11 >= 1 && a[0] < BATT_TYPES) {
+                setRec.batt = a[0];
+                if (kvPut(KV_SETTINGS, &setRec, sizeof(setRec))) printf("battery: type %d\n", a[0]);
+                S.battAt = up();
+            }
+            break;
         case 18:  // NAME(name): 0-20 printable ASCII, empty clears it; anything else is ignored
             if (n - 11 <= 20) {
                 uint8_t len = n - 11, i = 0;
@@ -646,6 +655,10 @@ static void storageMode(void) {
     kvPut(KV_ICONS, 0, 0);
     kvPut(KV_NAME, 0, 0);  // storage mode clears the tag's name too (spec/06)
     S.name[0] = 0;
+    if (setRec.batt) {     // and the battery type (spec/06)
+        setRec.batt = 0;
+        kvPut(KV_SETTINGS, &setRec, sizeof(setRec));
+    }
     imageForgetAll();
     memset(&keyRec, 0, sizeof(keyRec));
     memset(S.ka, 0, sizeof(S.ka));
@@ -787,6 +800,7 @@ static void start(void) {
     kvInit();
     boardGetOwnMac(mSelfMac);
     if (!kvGet(KV_SETTINGS, &setRec, sizeof(setRec))) memset(&setRec, 0, sizeof(setRec));
+    if (setRec.batt >= BATT_TYPES) setRec.batt = 0;
     {
         int len = kvGet(KV_NAME, S.name, 20);  // the tag's own name (spec/06): printable ASCII, else none
         if (len < 0 || len > 20) len = 0;

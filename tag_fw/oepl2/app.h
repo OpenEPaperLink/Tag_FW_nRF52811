@@ -13,6 +13,13 @@
 #define FW_VERSION2 HEX(FW_VER)
 #define BUILD_NAME "M3_UNIVERSAL"  // the tag type comes from the UICR, so there is one build for all
 
+// Battery (main2.cpp; identify TLV 19). Under load (radio on): the chip itself works down to 1.7 V, the display and
+// some flash chips do not
+#define BATT_TYPES 2               // 0 primary cells, 1 NiMH (BATTERY, spec/06)
+extern const uint16_t kBattLowMv[BATT_TYPES];  // at rest: the low-battery icon, per type
+#define LOAD_UPDATE_MV 2200        // no firmware updates
+#define LOAD_EMPTY_MV 2000         // switch off
+
 struct State {
     bool paired, haveAp, identPending, powerSave;
     uint8_t channel;

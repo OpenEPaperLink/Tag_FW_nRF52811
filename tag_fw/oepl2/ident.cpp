@@ -11,7 +11,7 @@
 #include "setup.h"
 
 #define PART 80
-static uint8_t mBlob[200];
+static uint8_t mBlob[240];  // 3 parts of PART (spec/07: up to 8); tlv() drops what does not fit, so keep room
 static uint8_t mLen;
 
 static void tlv(uint8_t type, uint8_t len, const void *v) {
@@ -110,6 +110,31 @@ static void build(void) {
     }
     static const uint8_t power[3] = {16, 1240 & 0xFF, 1240 >> 8};  // sleep in 0.1 uA, a check-in in 0.1 uC (POWER.md)
     tlv(0x12, 3, power);
+    // Battery types (spec/07 TLV 19): the one in use, the entry length, then per type: type, capacity in mAh (0: this
+    // firmware doesn't know which cells the tag has), the icon's threshold at rest, no updates and off under load
+    b[0] = setRec.batt;
+    b[1] = 9;
+    for (uint8_t t = 0; t < BATT_TYPES; t++) {
+        uint8_t *e = b + 2 + 9 * t;
+        e[0] = t;
+        wr16(e + 1, 0);
+        wr16(e + 3, kBattLowMv[t]);
+        wr16(e + 5, LOAD_UPDATE_MV);
+        wr16(e + 7, LOAD_EMPTY_MV);
+    }
+    tlv(0x19, 2 + 9 * BATT_TYPES, b);
+    // What pictures cost (spec/07 TLV 1A; POWER.md): 0.75 mC per KB on air, 0.13 mC for the rest of an image. The
+    // refresh was measured on one display only, the 2.2" black/white/red (22 s, 57.7 mC): other displays differ, so
+    // for them it is left out (not known)
+    wr16(b, 750);
+    wr16(b + 2, 130);
+    b[4] = 0;
+    if (two && ((epd->Xres == 296 && epd->Yres == 160) || (epd->Xres == 160 && epd->Yres == 296))) {
+        b[4] = 1;
+        b[5] = 0;  // mode 0: this firmware has no refresh modes (no TLV 0F)
+        wr16(b + 6, 577);
+    }
+    tlv(0x1A, 5 + 3 * b[4], b);
     if (S.nfcAddr) {
         b[0] = S.nfcAddr;
         b[1] = 2;  // bit-banged

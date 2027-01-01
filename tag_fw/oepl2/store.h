@@ -20,7 +20,8 @@ struct KeyRec {
 struct SetRec {
     uint8_t mac[8];   // air order; all 00 or FF: not set
     uint8_t flags;
-    uint8_t rsv[7];
+    uint8_t batt;     // the battery type (BATTERY, spec/06): 0 primary cells, 1 NiMH. Was reserved (0) before 0247
+    uint8_t rsv[6];
 };
 #ifndef EPOCH_MAX
 #define EPOCH_MAX 0xFFFF
